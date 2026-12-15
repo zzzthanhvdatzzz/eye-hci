@@ -1,26 +1,33 @@
 # Eye HCI · Iris Studio
 
-**Điều khiển bằng ánh mắt qua webcam.** Gán phím tắt, cuộn hoặc bấm chuột cho các cử chỉ mắt trong **Cấu hình**.
+**Điều khiển máy tính bằng ánh mắt qua webcam RGB phổ thông.** Gán phím tắt, cuộn trang, bấm chuột, tăng/giảm âm lượng (±10%) hoặc khóa màn hình cho 8 cử chỉ mắt — tách riêng **Hồ sơ (Face ID 5 hướng SFace)** và **Cấu hình theo từng người dùng**.
 
-Iris Studio hiển thị hướng nhìn và độ mở mắt qua một đôi mắt 3D. Bạn có thể thử cử chỉ ở chế độ mô phỏng trước khi bật điều khiển ứng dụng. Camera và nhận diện được xử lý trên máy, không cần dịch vụ đám mây khi chạy.
+> **Trải nghiệm ngay không cần cài đặt:** [**Mở Eye HCI · Iris Studio Web Demo →**](https://zzzthanhvdatzzz.github.io/eye-hci/)  
+> *(Chạy MediaPipe FaceLandmarker + đôi mắt 3D WebGL trực tiếp trên trình duyệt, hình ảnh camera xử lý 100% cục bộ trên máy bạn. Để điều khiển phím tắt, chuột và âm lượng toàn hệ điều hành, tải bản Desktop bên dưới.)*
+
+Iris Studio hiển thị hướng nhìn và độ mở mắt qua một đôi mắt 3D WebGL. Bạn có thể thử cử chỉ ở chế độ mô phỏng trước khi bật điều khiển ứng dụng thật. Toàn bộ xử lý camera, hiệu chuẩn và nhận diện khuôn mặt diễn ra cục bộ trên máy.
 
 ![Bảng điều khiển Iris Studio với khung camera, mắt 3D và khu vực hiệu chuẩn](docs/interface.png)
 
 *Bảng điều khiển khi camera chưa bật.*
 
-## Cài đặt và chạy
+## Cài đặt nhanh
 
-Chuẩn bị **Git, Python 3.11** (phiên bản đã dùng để kiểm thử) và một webcam. Bản desktop trên macOS cần thêm **Xcode Command Line Tools** để biên dịch cửa sổ native ở lần chạy đầu.
+Chuẩn bị **Git, Python 3.11** (hoặc 3.10–3.12) và một webcam. Bản desktop trên macOS cần thêm **Xcode Command Line Tools** để biên dịch cửa sổ native ở lần chạy đầu.
+
+### macOS / Linux
 
 ```bash
 git clone https://github.com/zzzthanhvdatzzz/eye-hci.git
 cd eye-hci
-python3.11 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
+chmod +x install.sh && ./install.sh
 ```
 
-Model MediaPipe đã có sẵn trong thư mục [models](models/). Chọn cách mở phù hợp:
+### Windows
+
+Tải mã nguồn (hoặc [bản phát hành mới nhất](https://github.com/zzzthanhvdatzzz/eye-hci/releases)), giải nén rồi nhấp đúp **`install.bat`**.
+
+Model MediaPipe (`face_landmarker.task`) và SFace (`face_recognition_sface_2021dec.onnx`) đã có sẵn trong thư mục [models](models/). Chọn cách mở phù hợp:
 
 | Cách mở | Lệnh | Khi nào dùng |
 | --- | --- | --- |

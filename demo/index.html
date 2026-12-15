@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eye HCI · Iris Studio — Trải nghiệm điều khiển bằng ánh mắt trực tuyến</title>
+  <meta name="description" content="Trải nghiệm hệ thống tương tác người – máy bằng ánh mắt (Eye HCI · Iris Studio) ngay trên trình duyệt bằng webcam RGB. Xử lý 100% cục bộ trên máy khách với MediaPipe FaceLandmarker và đôi mắt 3D WebGL.">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot" aria-hidden="true"></div>
+      <div>
+        <h1>Eye HCI · Iris Studio <span class="badge">Web Demo</span></h1>
+        <p class="subtitle">Điều khiển bằng ánh mắt qua webcam · Xử lý 100% trên trình duyệt, không gửi ảnh lên máy chủ</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button id="theme-toggle" class="btn ghost" type="button" title="Đổi giao diện Sáng / Tối">◐ Giao diện</button>
+      <a class="btn primary-outline" href="https://github.com/zzzthanhvdatzzz/eye-hci/releases" target="_blank" rel="noopener">↓ Tải bản Desktop</a>
+      <a class="btn ghost" href="https://github.com/zzzthanhvdatzzz/eye-hci" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- Left Column: Camera + 3D WebGL Eyes + Controls -->
+    <section class="panel vision-panel">
+      <div class="panel-head">
+        <h2>Theo dõi ánh mắt trực tiếp</h2>
+        <span id="status-pill" class="pill idle">Chưa bật camera</span>
+      </div>
+
+      <div class="stage-grid">
+        <!-- Webcam + tracking box canvas -->
+        <div class="cam-wrap">
+          <video id="video" playsinline muted autoplay></video>
+          <canvas id="overlay"></canvas>
+          <div id="cam-placeholder" class="placeholder">
+            <div class="placeholder-icon">◎</div>
+            <p>Nhấn <strong>Bật camera</strong> để bắt đầu trải nghiệm.<br>Hình ảnh chỉ xử lý cục bộ trong trình duyệt của bạn.</p>
+          </div>
+        </div>
+
+        <!-- 3D WebGL Eyes (exact Iris Studio shader) -->
+        <div class="eyes-wrap">
+          <canvas id="eyes" aria-label="Đôi mắt 3D phản chiếu hướng nhìn"></canvas>
+          <div class="eyes-meta">
+            <span id="gaze-badge" class="chip">Nhìn thẳng</span>
+            <span id="eye-badge" class="chip subtle">Mở hai mắt</span>
+          </div>
+          <div class="dwell-track" aria-label="Tiến độ giữ hướng">
+            <div id="dwell-bar" class="dwell-bar"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <button id="btn-start" class="btn primary" type="button">▶ Bật camera</button>
+        <button id="btn-stop" class="btn danger" type="button" disabled>■ Dừng</button>
+        <button id="btn-calibrate" class="btn secondary" type="button" disabled>◎ Hiệu chuẩn tâm (1s)</button>
+        <label class="slider-wrap" title="Độ nhạy liếc mắt">
+          <span>Độ nhạy</span>
+          <input id="sensitivity" type="range" min="0.7" max="1.6" step="0.05" value="1.05">
+          <strong id="sens-val">105%</strong>
+        </label>
+      </div>
+
+      <p id="notice" class="notice">Mẹo: Bật camera, nhìn thẳng vào màn hình rồi bấm <strong>Hiệu chuẩn tâm</strong> để nhận hướng liếc chính xác nhất.</p>
+
+      <!-- Live Telemetry Meters -->
+      <div class="meters">
+        <div class="meter">
+          <span>Mắt trái</span>
+          <div class="meter-bar"><div id="m-left" style="width:100%"></div></div>
+        </div>
+        <div class="meter">
+          <span>Mắt phải</span>
+          <div class="meter-bar"><div id="m-right" style="width:100%"></div></div>
+        </div>
+        <div class="meter">
+          <span>FPS</span>
+          <strong id="m-fps">--</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Interactive Hands-Free Playground -->
+    <section class="panel playground-panel">
+      <div class="panel-head">
+        <h2>Khu vực trải nghiệm cử chỉ mắt</h2>
+        <span class="hint-tag">Thử ngay không cần cài đặt</span>
+      </div>
+
+      <!-- Interactive Slide Deck controlled by Gaze Left / Right -->
+      <div class="demo-card slide-demo">
+        <div class="demo-card-head">
+          <span>1. Chuyển Slide bằng <strong>Liếc trái / Liếc phải</strong></span>
+          <span id="slide-counter" class="chip">Slide 1 / 5</span>
+        </div>
+        <div class="slide-viewport">
+          <article id="slide-content" class="slide-card">
+            <div class="slide-num">01</div>
+            <h3>Eye HCI · Iris Studio</h3>
+            <p>Điều khiển máy tính hoàn toàn rảnh tay chỉ bằng webcam RGB tích hợp sẵn, không cần thiết bị hồng ngoại đắt tiền.</p>
+          </article>
+        </div>
+        <div class="slide-dots" id="slide-dots"></div>
+      </div>
+
+      <!-- Interactive Volume & Action Sandbox -->
+      <div class="sandbox-row">
+        <div class="demo-card vol-demo">
+          <div class="demo-card-head">
+            <span>2. Âm lượng <strong>(±10%)</strong></span>
+            <strong id="vol-value">50%</strong>
+          </div>
+          <p class="small-desc"><strong>Liếc lên / xuống</strong> hoặc <strong>Nháy mắt phải / trái</strong></p>
+          <div class="vol-track">
+            <div id="vol-bar" class="vol-bar" style="width:50%"></div>
+          </div>
+          <div class="vol-actions">
+            <button id="vol-down-btn" class="btn mini ghost" type="button">−10%</button>
+            <button id="vol-up-btn" class="btn mini ghost" type="button">+10%</button>
+          </div>
+        </div>
+
+        <div class="demo-card click-demo">
+          <div class="demo-card-head">
+            <span>3. Bấm chọn</span>
+            <strong id="like-count">0 lượt</strong>
+          </div>
+          <p class="small-desc"><strong>Nháy cả hai mắt</strong> (0,23–0,55 giây rồi mở)</p>
+          <button id="demo-target-btn" class="target-btn" type="button">
+            <span class="target-icon">✦</span>
+            <span id="target-btn-text">Nháy hai mắt để bấm!</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Gesture Log -->
+      <div class="demo-card log-demo">
+        <div class="demo-card-head">
+          <span>Lịch sử cử chỉ vừa nhận</span>
+          <button id="clear-log" class="btn mini ghost" type="button">Xóa</button>
+        </div>
+        <ul id="gesture-log" class="gesture-log">
+          <li class="empty">Chưa có cử chỉ nào. Hãy bật camera và thử liếc mắt hoặc nháy mắt.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-box">
+      <div>
+        <strong>Muốn điều khiển toàn bộ hệ điều hành (phím tắt, chuột, khóa màn hình, âm lượng hệ thống + Face ID 5 hướng)?</strong>
+        <p>Trình duyệt không được phép gửi phím tắt ra ngoài tab web. Tải bản <strong>Iris Studio Desktop</strong> miễn phí trên GitHub để sử dụng đầy đủ tính năng cục bộ.</p>
+      </div>
+      <a class="btn primary" href="https://github.com/zzzthanhvdatzzz/eye-hci#cài-đặt-nhanh" target="_blank" rel="noopener">Xem hướng dẫn cài Desktop →</a>
+    </div>
+  </footer>
+
+  <script type="module" src="demo.js"></script>
+</body>
+</html>
