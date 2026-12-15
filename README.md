@@ -1,6 +1,6 @@
 # Eye HCI · Iris Studio
 
-**Điều khiển bằng ánh mắt qua webcam.** Liếc trái hoặc phải để gửi phím mũi tên, liếc lên hoặc xuống để cuộn, và nhắm cả hai mắt có chủ đích để bấm tại vị trí con trỏ hiện tại.
+**Điều khiển bằng ánh mắt qua webcam.** Gán phím tắt, cuộn hoặc bấm chuột cho các cử chỉ mắt trong **Cấu hình**.
 
 Iris Studio hiển thị hướng nhìn và độ mở mắt qua một đôi mắt 3D. Bạn có thể thử cử chỉ ở chế độ mô phỏng trước khi bật điều khiển ứng dụng. Camera và nhận diện được xử lý trên máy, không cần dịch vụ đám mây khi chạy.
 
@@ -32,11 +32,22 @@ Sau khi cài đặt, trên macOS bạn cũng có thể nhấp đúp [Iris Studio
 ## Thử cử chỉ đầu tiên
 
 1. Nhấn **Bật camera** và ngồi sao cho webcam thấy rõ cả hai mắt.
-2. Nhấn **Hiệu chuẩn** và làm theo bảy bước trên màn hình: nhìn giữa, trái, phải, lên, xuống, mở mắt rồi nhắm cả hai mắt. Giữ đầu thẳng và di chuyển mắt theo hướng được yêu cầu.
-3. Nhấn **Tiếp tục**. Nhìn thẳng với mắt mở, sau đó liếc phải khoảng nửa giây. Bạn sẽ thấy lệnh **NEXT** xuất hiện trong **Nhịp tương tác**.
+2. Camera tự bắt đầu hiệu chuẩn nếu hồ sơ đang chọn chưa có ngưỡng. Làm theo bảy bước trên màn hình, lần lượt nhìn giữa, trái, phải, lên, xuống, mở mắt rồi nhắm cả hai mắt. Giữ đầu thẳng và di chuyển mắt theo hướng được yêu cầu.
+3. Nhấn **Tiếp tục**. Nhìn thẳng với mắt mở, sau đó liếc phải khoảng nửa giây. Bạn sẽ thấy thao tác xuất hiện trong **Lịch sử điều khiển**.
 4. Khi đã quen, bật **Điều khiển thật**, nhấn **Tiếp tục** lần nữa rồi chuyển sang ứng dụng bạn muốn điều khiển. Trên macOS, cấp quyền **Accessibility** cho ứng dụng chạy Python để gửi phím, cuộn và bấm chuột.
 
-Hồ sơ hiệu chuẩn được lưu trên máy tại `profiles/default.json` và tự tải ở lần chạy sau. Hãy hiệu chuẩn lại khi đổi người dùng hoặc thay đổi đáng kể vị trí camera hay tư thế ngồi.
+## Hồ sơ, cấu hình và lịch sử
+
+- Iris Studio tự tải ngưỡng của hồ sơ được chọn gần nhất khi khởi động. Bật camera, nhìn thẳng và nhấn **Tiếp tục** để nhận lệnh. Hồ sơ cũ từ `profiles/default.json` cần hiệu chuẩn lại một lần để bổ sung dữ liệu đối chiếu khuôn mặt cho chế độ điều khiển thật.
+- Để đổi người, mở **Cấu hình**, chọn hồ sơ rồi bấm **Sử dụng**. Bạn có thể thêm tối đa **3 hồ sơ** hoặc nhấn **Hiệu chuẩn** để đo lại hồ sơ hiện tại. Hồ sơ mới tự bắt đầu hiệu chuẩn khi camera sẵn sàng.
+- Khi camera phát hiện ít nhất hai người, ứng dụng cảnh báo, bỏ mẫu của bước đang hiệu chuẩn và chặn lệnh. Khi chạy với hồ sơ đã hiệu chuẩn, ứng dụng so sánh hình học khuôn mặt với hồ sơ đang dùng trước khi chấp nhận cử chỉ. Phép so sánh này có thể nhầm với người có khuôn mặt tương tự hoặc từ chối khi góc đầu thay đổi nhiều.
+- Trong **Cấu hình**, bạn có thể chọn phím đơn, tổ hợp phím, cuộn lên/xuống, bấm chuột, bấm đúp hoặc tắt từng cử chỉ. Nhấn **Lưu cấu hình**, bật **Điều khiển thật**, nhấn **Tiếp tục** rồi chuyển sang cửa sổ ứng dụng bạn muốn điều khiển. Các thao tác này dùng chung cho mọi hồ sơ.
+- Chọn từng phím bằng **Thêm phím** để tạo tổ hợp mà không bấm tổ hợp trên bàn phím. Có thể gán riêng nháy mắt trái, nháy mắt phải, nháy hai mắt và nhắm giữ hai mắt. Nháy một mắt và nhắm giữ hai mắt mặc định tắt. Bạn có thể gán **Khóa màn hình** cho một hướng liếc hoặc nhắm giữ hai mắt. Mỗi cử chỉ có thể chọn giữ 1, 3 hoặc 5 giây, mặc định 3 giây. Giữ đủ thời gian liên tục trong chế độ điều khiển thật sẽ khóa màn hình macOS. Mỗi lần ngắt cử chỉ, bộ đếm bắt đầu lại. Iris Studio tạm dừng điều khiển sau khi gửi lệnh.
+- Khi hiệu chuẩn bước cuối, nhắm cả hai mắt và giữ đến tiếng báo. Bước này thu mẫu khi cả hai mắt giảm độ mở so với bước trước.
+- Nếu liếc nhẹ khó nhận, thử tăng **Độ nhạy** từ 100% lên 120%. Nếu cần nhận nhanh hơn, giảm **Giữ hướng** từ 400 ms xuống 300 ms rồi kiểm tra bằng mô phỏng. Để liếc xuống chuyển về video kế tiếp, gán cử chỉ đó cho phím mũi tên xuống hoặc cuộn xuống.
+- **Lịch sử điều khiển** lưu tối đa 100 thao tác gần nhất, kèm hồ sơ, thời gian và chế độ thật hoặc mô phỏng. Hồ sơ, cấu hình, đặc trưng hình học và lịch sử được lưu trên máy trong `profiles/settings.json`.
+
+Các thao tác mặc định khi điều khiển thật
 
 | Cử chỉ | Kết quả khi bật điều khiển thật |
 | --- | --- |
@@ -44,6 +55,8 @@ Hồ sơ hiệu chuẩn được lưu trên máy tại `profiles/default.json` v
 | Giữ liếc trái ít nhất 0,40 giây | Gửi phím mũi tên trái |
 | Giữ liếc lên hoặc xuống ít nhất 0,40 giây | Cuộn lên hoặc xuống |
 | Nhắm cả hai mắt trong 0,23–0,50 giây rồi mở | Bấm tại vị trí con trỏ hiện tại |
+| Nhắm riêng một mắt trong 0,11–0,75 giây rồi mở | Chạy thao tác đã gán cho mắt đó |
+| Giữ cả hai mắt nhắm liên tục 1 giây | Chạy thao tác nhắm giữ một lần, ngay khi vẫn đang nhắm |
 
 Nhìn về giữa sau mỗi lệnh hướng để chuẩn bị cho lần tiếp theo. Để ngừng phát lệnh, nhấn **Tạm dừng** hoặc **Esc** khi giao diện đang được chọn. **Dừng camera** giải phóng webcam. Dùng **Ctrl+C** trong Terminal để thoát máy chủ.
 
@@ -62,7 +75,7 @@ Trong bản desktop, nhấn **Thu gọn** để giữ cửa sổ nhỏ nổi tr�
 | Hiện tượng | Cách kiểm tra |
 | --- | --- |
 | Webcam không mở | Cấp quyền **Camera** cho Terminal hoặc ứng dụng chạy Python. Nếu máy có nhiều camera, thử `python step6_hci.py --camera 1`. |
-| Có lệnh trong **Nhịp tương tác** nhưng ứng dụng không phản hồi | Bật **Điều khiển thật**, nhấn **Tiếp tục**, kiểm tra quyền **Accessibility** trên macOS rồi chọn đúng cửa sổ cần điều khiển. |
+| Có lệnh trong **Lịch sử điều khiển** nhưng ứng dụng không phản hồi | Bật **Điều khiển thật**, nhấn **Tiếp tục**, kiểm tra quyền **Accessibility** trên macOS rồi chọn đúng cửa sổ cần điều khiển. |
 | Không thấy kính mờ xuyên qua cửa sổ phía sau | Mở bản desktop trên macOS và chọn **Hệ thống**. Tùy chọn **Reduce Transparency** của macOS có thể làm giảm hiệu ứng. |
 | Cổng 8765 đang được dùng | Thử `python step6_hci.py --port 8766` và mở [bảng điều khiển ở cổng 8766](http://127.0.0.1:8766/). |
 

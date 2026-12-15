@@ -29,6 +29,31 @@ class ServerTests(unittest.TestCase):
             status,data=self.request('GET',path);self.assertEqual(status,200);self.assertTrue(data)
         status,data=self.request('GET','/api/state');state=json.loads(data)
         self.assertFalse(state['real']);self.assertFalse(state['running'])
+    def test_profiles_and_bindings_over_http(self):
+        headers = {'Origin': f'http://127.0.0.1:{self.port}', 'X-Eye-HCI': '1'}
+
+        def post(action, value):
+            body = json.dumps({'action': action, 'value': value})
+            return self.request('POST', '/api/control', body, headers)[0]
+
+        self.assertEqual(post('add_profile', 'Lan'), 200)
+        first = json.loads(self.request('GET', '/api/state')[1])
+        lan = first['active_profile']
+        self.assertEqual(first['profiles'][0]['name'], 'Lan')
+        self.assertEqual(post('add_profile', 'Minh'), 200)
+        self.assertEqual(post('add_profile', 'An'), 200)
+        self.assertEqual(post('add_profile', 'Hoa'), 400)
+        self.assertEqual(post('select_profile', lan), 200)
+        self.assertEqual(post('save_bindings', {}), 400)
+        bindings = first['bindings']
+        bindings['SCROLL UP'] = {'kind': 'keys', 'keys': ['Ctrl', 'Shift', 'T']}
+        self.assertEqual(post('save_bindings', bindings), 200)
+        saved = Runtime().snapshot()
+        self.assertEqual(saved['active_profile'], lan)
+        self.assertEqual(saved['bindings']['SCROLL UP']['keys'], ['ctrl', 'shift', 't'])
+        self.assertEqual(post('delete_profile', lan), 200)
+        self.assertNotEqual(self.runtime.snapshot()['active_profile'], lan)
+
     def test_cross_origin_control_rejected(self):
         self.assertEqual(self.request('POST','/api/control','{"action":"pause"}')[0],403)
     def test_resume_blocked_until_ready(self):

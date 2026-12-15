@@ -40,8 +40,7 @@ def make_handler(runtime):
                 except Exception as exc:
                     self.send(404,json.dumps({'error':str(exc)}).encode())
             elif path == '/api/frame':
-                with runtime.lock:
-                    frame = runtime.jpeg
+                frame = runtime.get_jpeg()
                 self.send(200 if frame else 204,frame or b'','image/jpeg')
             elif path in ('/','/app.js','/style.css'):
                 name = 'index.html' if path == '/' else path[1:]
@@ -62,7 +61,7 @@ def make_handler(runtime):
                 return
             try:
                 size = int(self.headers.get('Content-Length','0'))
-                if not 0 < size < 2048:
+                if not 0 < size < 16384:
                     raise ValueError('Yêu cầu không hợp lệ.')
                 body = json.loads(self.rfile.read(size))
                 runtime.command(body['action'],body.get('value'))

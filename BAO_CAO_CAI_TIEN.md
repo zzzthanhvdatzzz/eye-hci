@@ -155,3 +155,17 @@ WindowServer phối và làm mờ nội dung nằm sau cửa sổ theo vị trí
 Đã biên dịch shell Objective-C thành công, chạy lại 21 kiểm thử đạt, khởi động app thực và xác nhận chế độ Hệ thống cùng bố cục thu gọn hoạt động. Ảnh cửa sổ riêng: `docs/live-glass.png`; ảnh chụp riêng cửa sổ có thể không bao gồm phần nền của ứng dụng khác do WindowServer tổng hợp. Chưa đo định lượng độ mờ hoặc kiểm tra riêng với Google Docs. macOS Reduce Transparency có thể thay kính bằng nền đặc.
 
 Tham khảo chính thức: [Apple — behindWindow](https://developer.apple.com/documentation/appkit/nsvisualeffectview/blendingmode-swift.enum/behindwindow).
+
+## 12. Tối ưu độ ổn định nhận diện, hiệu năng và đồng bộ kiểm thử
+
+Ngày: 08/12/2026
+
+Bổ sung các cải tiến kỹ thuật tiếp nối bản đa hồ sơ (3 hồ sơ, xác thực hình học khuôn mặt, nháy một mắt, khóa màn hình macOS):
+
+- **Kết hợp MediaPipe Blendshapes với EAR:** Bật `output_face_blendshapes=True` trên `FaceLandmarker` và kết hợp điểm `eyeBlinkLeft`/`eyeBlinkRight` (đã ánh xạ theo khung hình gương) với EAR hiệu chuẩn cá nhân theo trọng số `0,55 · EAR + 0,45 · blendshape`. Cách này giảm tình trạng nhận nhầm khi liếc xuống (mí trên hạ thấp làm EAR giảm) và tăng độ chắc chắn khi nhắm mắt dưới điều kiện đeo kính.
+- **Bù trừ góc nghiêng đầu (roll compensation):** `ratio()` trong `eye_hci/runtime.py` chiếu tâm mống mắt lên hệ trục gắn với đường nối hai khóe mắt thay vì trục ngang/dọc cố định của khung hình.
+- **Hysteresis cho hướng nhìn:** `Profile.direction()` dùng hệ số thoát `0,78` khi đang giữ một hướng để hạn chế dao động ở biên ngưỡng làm reset bộ đếm dwell; kiểm tra `raw_sample` cho khóa màn hình vẫn giữ ngưỡng gốc `1,0`.
+- **Tách phát lệnh khỏi khóa luồng camera:** Tách `prepare_emit()` và `dispatch_action()` để các lệnh `pyautogui` chạy ngoài `self.lock`, tránh chặn API `/api/state`, `/api/frame` hoặc làm gián đoạn nhịp đọc camera.
+- **Giảm tải CPU/GPU khi thu gọn hoặc ẩn tab:** Backend chỉ resize và mã hóa JPEG tối đa ~12 FPS khi có yêu cầu `/api/frame` trong 2 giây gần nhất; frontend dừng poll `/api/frame` khi cửa sổ thu gọn (`.compact`) hoặc tab bị ẩn, đồng thời dừng vẽ WebGL khi tab bị ẩn. Nới giới hạn payload `POST /api/control` lên 16 KB.
+
+Đã bổ sung kiểm thử cho hysteresis, bù trừ roll theo trục hai khóe mắt ngoài, tách dispatch ngoài lock, cập nhật timestamp khung hình và kết hợp blendshapes–EAR. Tổng số kiểm thử tự động đạt **53/53 ca**.
