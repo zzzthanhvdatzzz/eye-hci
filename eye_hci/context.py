@@ -67,6 +67,11 @@ READING_NAME_TOKENS = (
     'obsidian', 'notion', 'calibre', 'zotero', 'skim',
 )
 
+TIKTOK_BUNDLES = frozenset({
+    'com.zhiliaoapp.musically',
+    'com.ss.iphone.ugc.aweme',
+    'com.tiktok.desktop',
+})
 SELF_BUNDLES = frozenset({'local.eye-hci.iris-studio'})
 SYSTEM_WINDOW_OWNERS = frozenset({
     'windowmanager', 'window server', 'dock', 'control center', 'controlcenter',
@@ -82,7 +87,7 @@ SYSTEM_BUNDLES = frozenset({
 
 @dataclass(frozen=True)
 class ActiveContext:
-    preset: str | None  # 'youtube', 'browser', 'reading', 'default', or None (Iris Studio itself)
+    preset: str | None  # 'youtube', 'tiktok', 'browser', 'reading', 'default', or None (Iris Studio itself)
     app: str = ''
     title: str = ''
     ax_trusted: bool = True
@@ -120,7 +125,18 @@ def classify_context(app_name='', bundle_id='', window_title='', document=''):
     is_browser = _is_browser(app_lower, bundle_lower)
     is_webapp = _is_webapp(bundle_lower)
 
+    if bundle_lower in TIKTOK_BUNDLES or app_lower == 'tiktok':
+        return 'tiktok'
+
     if (is_browser or is_webapp or app_lower in ('youtube', 'youtube music')):
+        if ('tiktok.com' in doc_lower or 'tiktok' in title_lower
+                or 'youtube.com/shorts' in doc_lower
+                or 'instagram.com/reel' in doc_lower
+                or 'facebook.com/reel' in doc_lower
+                or '#shorts' in title_lower
+                or 'shorts - youtube' in title_lower
+                or 'shorts – youtube' in title_lower):
+            return 'tiktok'
         if ('youtube.com' in doc_lower or 'youtu.be' in doc_lower
                 or 'youtube' in title_lower or app_lower in ('youtube', 'youtube music')):
             return 'youtube'

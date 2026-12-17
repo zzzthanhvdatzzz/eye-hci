@@ -656,6 +656,12 @@ class Runtime:
                 send_media_play_pause(py)
             elif kind == 'youtube_next':
                 send_hotkey(py, 'shift', 'n')
+            elif kind == 'short_next':
+                py.press('down')
+            elif kind == 'short_prev':
+                py.press('up')
+            elif kind == 'tiktok_like':
+                py.press('l')
             elif kind == 'youtube_prev':
                 if binding.get('mode', YOUTUBE_PREV_DEFAULT) == 'playlist':
                     send_hotkey(py, 'shift', 'p')

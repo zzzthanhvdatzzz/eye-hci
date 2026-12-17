@@ -53,10 +53,13 @@ const gestures = {PREV:'Liếc trái', NEXT:'Liếc phải', 'SCROLL UP':'Liếc
   'WINK LEFT':'Nháy mắt trái', 'WINK RIGHT':'Nháy mắt phải'};
 const kindGroups = [
   {
-    label: 'Video & YouTube',
+    label: 'Video, YouTube & TikTok',
     items: [
       ['youtube_next', 'Video tiếp theo (YouTube)'],
       ['youtube_prev', 'Video trước đó (YouTube)'],
+      ['short_next', 'Video tiếp theo (TikTok / Shorts)'],
+      ['short_prev', 'Video trước đó (TikTok / Shorts)'],
+      ['tiktok_like', 'Thả tim video (TikTok)'],
       ['seek_forward', 'Tua tới video'],
       ['seek_backward', 'Tua lùi video'],
       ['video_play_pause', 'Phát / Tạm dừng (YouTube)'],
@@ -111,10 +114,11 @@ const kinds = Object.fromEntries(kindGroups.flatMap(group => group.items));
 const PRESET_NAMES = {
   default: 'Mặc định',
   youtube: 'Xem YouTube',
+  tiktok: 'Lướt TikTok',
   browser: 'Lướt web',
   reading: 'Đọc tài liệu',
 };
-const PRESET_IDS = ['default', 'youtube', 'browser', 'reading'];
+const PRESET_IDS = ['default', 'youtube', 'tiktok', 'browser', 'reading'];
 const BINDING_PRESETS = {
   default: {
     PREV: { kind: 'keys', keys: ['left'] },
@@ -135,6 +139,16 @@ const BINDING_PRESETS = {
     'HOLD BOTH': { kind: 'video_fullscreen' },
     'WINK LEFT': { kind: 'youtube_prev', mode: 'history' },
     'WINK RIGHT': { kind: 'youtube_next' },
+  },
+  tiktok: {
+    PREV: { kind: 'volume_down', percent: 10 },
+    NEXT: { kind: 'volume_up', percent: 10 },
+    'SCROLL UP': { kind: 'short_prev' },
+    'SCROLL DOWN': { kind: 'short_next' },
+    SELECT: { kind: 'click' },
+    'HOLD BOTH': { kind: 'video_mute' },
+    'WINK LEFT': { kind: 'tiktok_like' },
+    'WINK RIGHT': { kind: 'short_next' },
   },
   browser: {
     PREV: { kind: 'browser_back' },
@@ -162,6 +176,9 @@ function actionHint(kind, isMac) {
   const nav = isMac ? '⌘' : 'Alt';
   const map = {
     youtube_next: 'Shift + N',
+    short_next: 'Phím ↓',
+    short_prev: 'Phím ↑',
+    tiktok_like: 'Phím L',
     video_play_pause: 'Phím K',
     video_fullscreen: 'Phím F',
     video_mute: 'Phím M',
@@ -257,7 +274,7 @@ function sameBinding(a, b) {
 function updateAutoPresetUI() {
   const autoOn = $('auto-preset').checked;
   $('auto-preset-desc').textContent = autoOn
-    ? 'Đang bật: tự chuyển sang Xem YouTube khi mở YouTube, Lướt web khi duyệt web, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.'
+    ? 'Đang bật: tự chuyển sang Xem YouTube khi mở YouTube, Lướt TikTok khi mở TikTok/Shorts/Reels, Lướt web khi duyệt web, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.'
     : 'Đang tắt: luôn dùng cố định mẫu đang chọn ở tab bên dưới cho mọi ứng dụng. Bật công tắc để tự động đổi mẫu.';
   const isMac = (state?.platform || '') === 'darwin';
   const axTrusted = state?.detected_context ? state.detected_context.ax_trusted !== false : true;
@@ -748,7 +765,7 @@ $('configure').onclick = async ()=>{
   if (state.controlling && !await control('pause')) return;
   const activeProf = state.profiles.find(item => item.id === state.active_profile);
   $('settings-title').textContent = activeProf ? `Cấu hình · ${activeProf.name}` : 'Cấu hình điều khiển';
-  draftPresets = cloneData(state.presets || BINDING_PRESETS);
+  draftPresets = cloneData({ ...BINDING_PRESETS, ...(state.presets || {}) });
   if (!state.presets) draftPresets.default = cloneData(state.bindings);
   editingPreset = PRESET_IDS.includes(state.effective_preset) ? state.effective_preset
     : PRESET_IDS.includes(state.active_preset) ? state.active_preset : 'default';
@@ -830,8 +847,8 @@ function validateDraftPreset(presetId, bindings) {
 
 $('bindings-form').onsubmit = async event=>{
   event.preventDefault();
-  if (state && (!state.seek_limits || !state.volume_limits || !state.presets)) {
-    $('settings-error').textContent = 'Tiến trình Python đang chạy là bản cũ nên chưa hỗ trợ lưu toàn bộ mẫu & tự động chuyển mẫu. Hãy tắt hẳn Iris Studio (đóng toàn bộ cửa sổ / nhấn Ctrl+C trong Terminal) rồi mở lại.';
+  if (state && (!state.seek_limits || !state.volume_limits || !state.presets || !state.presets.tiktok)) {
+    $('settings-error').textContent = 'Tiến trình Python đang chạy là bản cũ nên chưa hỗ trợ mẫu Lướt TikTok mới. Hãy tắt hẳn Iris Studio (đóng toàn bộ cửa sổ / nhấn Ctrl+C trong Terminal) rồi mở lại.';
     $('settings-error').hidden = false;
     $('settings-error').scrollIntoView({block:'nearest'});
     return;

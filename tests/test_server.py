@@ -63,23 +63,26 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(saved['bindings']['SCROLL DOWN'], {'kind': 'volume_down', 'percent': 15})
         self.assertEqual(post('save_bindings', bindings | {'NEXT': {'kind': 'seek_forward', 'seconds': 7}}), 400)
         self.assertEqual(post('save_bindings', bindings | {'SCROLL DOWN': {'kind': 'volume_down', 'percent': 60}}), 400)
-        # Save all 4 presets + auto_preset in one single configuration request
+        # Save all 5 presets + auto_preset in one single configuration request
         all_presets = first['presets']
         all_presets['youtube']['NEXT'] = {'kind': 'seek_forward', 'seconds': 30}
+        all_presets['tiktok']['WINK LEFT'] = {'kind': 'tiktok_like'}
+        all_presets['tiktok']['SCROLL DOWN'] = {'kind': 'short_next'}
         all_presets['browser']['PREV'] = {'kind': 'browser_back'}
         self.assertEqual(post('save_configuration', {
             'presets': all_presets,
-            'active_preset': 'youtube',
+            'active_preset': 'tiktok',
             'auto_preset': True,
             'tuning': {'sensitivity': 105, 'dwell_ms': 350},
         }), 200)
         with patch('eye_hci.runtime.detect_context') as det:
             from eye_hci.context import ActiveContext
-            det.return_value = ActiveContext('youtube', 'Google Chrome', 'Clip - YouTube')
+            det.return_value = ActiveContext('tiktok', 'Google Chrome', 'TikTok - Make Your Day')
             reloaded = Runtime().snapshot()
         self.assertTrue(reloaded['auto_preset'])
-        self.assertEqual(reloaded['effective_preset'], 'youtube')
+        self.assertEqual(reloaded['effective_preset'], 'tiktok')
         self.assertEqual(reloaded['presets']['youtube']['NEXT'], {'kind': 'seek_forward', 'seconds': 30})
+        self.assertEqual(reloaded['presets']['tiktok']['WINK LEFT'], {'kind': 'tiktok_like'})
         self.assertEqual(reloaded['presets']['browser']['PREV'], {'kind': 'browser_back'})
         self.assertEqual(post('delete_profile', lan), 200)
         self.assertNotEqual(self.runtime.snapshot()['active_profile'], lan)

@@ -76,7 +76,7 @@
         <span class="switch"></span>
         <span>
           <strong>Tự động chuyển mẫu theo ứng dụng &amp; trang web</strong>
-          <small id="auto-preset-desc">Tự dùng Xem YouTube khi mở YouTube, Lướt web khi dùng trình duyệt, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.</small>
+          <small id="auto-preset-desc">Tự dùng Xem YouTube khi mở YouTube, Lướt TikTok khi mở TikTok/Shorts/Reels, Lướt web khi dùng trình duyệt, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.</small>
         </span>
       </label>
       <p id="auto-preset-ax-hint" class="settings-hint auto-preset-warn" hidden>Lưu ý macOS: cần cấp quyền <strong>Trợ năng (Accessibility)</strong> cho Terminal / Iris Studio để tự động phân biệt tab YouTube bên trong trình duyệt.</p>
@@ -88,10 +88,11 @@
     <div class="preset-tabs" role="tablist" aria-label="Danh sách mẫu cấu hình">
       <button type="button" class="preset-tab" role="tab" data-preset="default" aria-selected="true">Mặc định</button>
       <button type="button" class="preset-tab" role="tab" data-preset="youtube" aria-selected="false">Xem YouTube</button>
+      <button type="button" class="preset-tab" role="tab" data-preset="tiktok" aria-selected="false">Lướt TikTok</button>
       <button type="button" class="preset-tab" role="tab" data-preset="browser" aria-selected="false">Lướt web</button>
       <button type="button" class="preset-tab" role="tab" data-preset="reading" aria-selected="false">Đọc tài liệu</button>
     </div>
-    <p class="settings-hint" id="shortcut-help">Chuyển qua lại các tab mẫu ở trên để chỉnh riêng từng mẫu — mọi thay đổi trên cả 4 mẫu đều được giữ lại và lưu cùng lúc khi nhấn <strong>Lưu tất cả cấu hình</strong>. Với <strong>Phím tắt tùy chỉnh</strong>, nhấp vào ô phím rồi nhấn lần lượt từng nút (tối đa 4 phím).</p>
+    <p class="settings-hint" id="shortcut-help">Chuyển qua lại các tab mẫu ở trên để chỉnh riêng từng mẫu — mọi thay đổi trên cả 5 mẫu đều được giữ lại và lưu cùng lúc khi nhấn <strong>Lưu tất cả cấu hình</strong>. Với <strong>Phím tắt tùy chỉnh</strong>, nhấp vào ô phím rồi nhấn lần lượt từng nút (tối đa 4 phím).</p>
     <div id="binding-rows" aria-describedby="shortcut-help"></div>
     <p class="settings-hint">Tua video điều chỉnh theo bước <strong>5 giây</strong> (5–120 giây, gửi phím ← / →). Video trước đó mặc định quay lại video vừa xem hoặc đổi sang chế độ playlist (Shift+P). Âm lượng tùy chỉnh từ <strong>1–50%</strong>. Khóa màn hình macOS áp dụng cho giữ một hướng liếc hoặc nhắm giữ hai mắt (1, 3 hoặc 5 giây).</p>
     <fieldset class="gaze-tuning">
@@ -100,7 +101,7 @@
         <label for="sensitivity">Độ nhạy (%) <input id="sensitivity" type="number" min="75" max="150" step="5" required></label>
         <label for="dwell-ms">Giữ hướng (ms) <input id="dwell-ms" type="number" min="200" max="1200" step="25" required></label>
       </div>
-      <p class="settings-hint">Mặc định 100% và 400 ms. Tăng độ nhạy nếu liếc nhẹ khó nhận. Giảm thời gian giữ nếu muốn ra lệnh sớm hơn. Toàn bộ 4 mẫu cử chỉ, chế độ tự động và độ nhạy được lưu riêng theo từng hồ sơ đang dùng.</p>
+      <p class="settings-hint">Mặc định 100% và 400 ms. Tăng độ nhạy nếu liếc nhẹ khó nhận. Giảm thời gian giữ nếu muốn ra lệnh sớm hơn. Toàn bộ 5 mẫu cử chỉ, chế độ tự động và độ nhạy được lưu riêng theo từng hồ sơ đang dùng.</p>
     </fieldset>
     <button class="primary" type="submit" id="save-bindings">Lưu tất cả cấu hình</button>
   </form>

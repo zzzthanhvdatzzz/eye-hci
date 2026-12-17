@@ -22,7 +22,7 @@ CLOSED_FACE_POINTS = {1, 4, 6, 10, 234, 454}
 CLOSED_FACE_PAIRS = tuple(index for index, pair in enumerate(FACE_PAIRS)
                           if set(pair) <= CLOSED_FACE_POINTS)
 CHEEK_SPAN = FACE_PAIRS.index((234, 454))
-PRESET_IDS = ('default', 'youtube', 'browser', 'reading')
+PRESET_IDS = ('default', 'youtube', 'tiktok', 'browser', 'reading')
 DEFAULT_PRESETS = {
     'default': {
         'PREV': {'kind': 'keys', 'keys': ['left']},
@@ -43,6 +43,16 @@ DEFAULT_PRESETS = {
         'HOLD BOTH': {'kind': 'video_fullscreen'},
         'WINK LEFT': {'kind': 'youtube_prev', 'mode': 'history'},
         'WINK RIGHT': {'kind': 'youtube_next'},
+    },
+    'tiktok': {
+        'PREV': {'kind': 'volume_down', 'percent': 10},
+        'NEXT': {'kind': 'volume_up', 'percent': 10},
+        'SCROLL UP': {'kind': 'short_prev'},
+        'SCROLL DOWN': {'kind': 'short_next'},
+        'SELECT': {'kind': 'click'},
+        'HOLD BOTH': {'kind': 'video_mute'},
+        'WINK LEFT': {'kind': 'tiktok_like'},
+        'WINK RIGHT': {'kind': 'short_next'},
     },
     'browser': {
         'PREV': {'kind': 'browser_back'},
@@ -81,6 +91,7 @@ SIMPLE_KINDS = frozenset({
     'volume_mute',
     'media_play_pause',
     'youtube_next',
+    'short_next', 'short_prev', 'tiktok_like',
     'video_play_pause', 'video_fullscreen', 'video_mute',
     'browser_back', 'browser_forward', 'browser_reload',
     'tab_next', 'tab_prev', 'tab_close', 'tab_reopen',

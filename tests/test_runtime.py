@@ -636,8 +636,14 @@ class RuntimeTests(unittest.TestCase):
         # YouTube inside browsers & PWAs
         self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Lo-fi Beats - YouTube - Google Chrome'), 'youtube')
         self.assertEqual(classify_context('Safari', 'com.apple.Safari', 'Video', 'https://www.youtube.com/watch?v=abc'), 'youtube')
-        self.assertEqual(classify_context('Firefox', 'org.mozilla.firefox', '(2) Shorts - YouTube — Mozilla Firefox'), 'youtube')
         self.assertEqual(classify_context('YouTube', 'com.google.Chrome.app.agimnkijcaahngcdmfeangaknmldooml', 'YouTube'), 'youtube')
+        # TikTok, YouTube Shorts, Instagram/Facebook Reels -> 'tiktok'
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'TikTok - Make Your Day - Google Chrome'), 'tiktok')
+        self.assertEqual(classify_context('Safari', 'com.apple.Safari', 'For You', 'https://www.tiktok.com/@user/video/123'), 'tiktok')
+        self.assertEqual(classify_context('TikTok', 'com.tiktok.desktop', 'TikTok'), 'tiktok')
+        self.assertEqual(classify_context('Firefox', 'org.mozilla.firefox', '(2) Shorts - YouTube — Mozilla Firefox'), 'tiktok')
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Funny clip - YouTube', 'https://www.youtube.com/shorts/xyz'), 'tiktok')
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Instagram', 'https://www.instagram.com/reels/abc/'), 'tiktok')
         # Generic web browsing
         self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Wikipedia - Google Chrome'), 'browser')
         self.assertEqual(classify_context('Arc', 'company.thebrowser.Browser', 'GitHub'), 'browser')
@@ -647,8 +653,9 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(classify_context('Microsoft Word', 'com.microsoft.Word', 'Report.docx'), 'reading')
         self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Slides.pdf - Google Chrome'), 'reading')
         self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Notes - Google Docs'), 'reading')
-        # Non-browser apps (even if title mentions youtube!) fall back to default
+        # Non-browser apps (even if title mentions youtube or tiktok!) fall back to default
         self.assertEqual(classify_context('Code', 'com.microsoft.VSCode', 'youtube_test.py — eye-hci'), 'default')
+        self.assertEqual(classify_context('Code', 'com.microsoft.VSCode', 'tiktok_notes.md — eye-hci'), 'default')
         self.assertEqual(classify_context('Finder', 'com.apple.finder', 'Documents'), 'default')
         # Iris Studio itself returns None so previous context is preserved
         self.assertIsNone(classify_context('Iris Studio', 'local.eye-hci.iris-studio', 'Iris Studio · Eye HCI'))
@@ -717,7 +724,18 @@ class RuntimeTests(unittest.TestCase):
             reloaded.last_context_check = 0.0
             self.assertEqual(reloaded.snapshot()['effective_preset'], 'youtube')
 
-        # 4) Switching to Finder (default) restores default preset & its screen_lock_holds
+        # 4) Switching to TikTok/Shorts uses the 'tiktok' preset and dispatches down/up/l
+        reloaded.py.reset_mock()
+        with patch('eye_hci.runtime.detect_context', return_value=ActiveContext('tiktok', 'Google Chrome', 'TikTok - Make Your Day')):
+            reloaded.last_context_check = 0.0
+            self.assertEqual(reloaded.snapshot()['effective_preset'], 'tiktok')
+            reloaded.emit('SCROLL DOWN')
+            reloaded.emit('SCROLL UP')
+            reloaded.emit('WINK LEFT')
+        self.assertEqual(reloaded.py.press.call_args_list, [(('down',),), (('up',),), (('l',),)])
+        self.assertEqual(reloaded.preferences.events[0]['preset'], 'tiktok')
+
+        # 5) Switching to Finder (default) restores default preset & its screen_lock_holds
         with patch('eye_hci.runtime.detect_context', return_value=ActiveContext('default', 'Finder', 'Desktop')):
             reloaded.last_context_check = 0.0
             self.assertEqual(reloaded.snapshot()['effective_preset'], 'default')
@@ -747,3 +765,30 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(detected.app, 'Google Chrome')
         self.assertTrue(detected.ax_trusted)
         fake_ax.window_info.assert_called_once_with(667)
+
+    def test_legacy_four_preset_settings_migrates_with_tiktok_default(self):
+        runtime = self.runtime
+        self.add_calibrated('Minh', self.face)
+        presets = runtime.snapshot()['presets']
+        presets['youtube']['NEXT'] = {'kind': 'seek_forward', 'seconds': 25}
+        runtime.command('save_configuration', {
+            'presets': presets,
+            'active_preset': 'youtube',
+            'auto_preset': True,
+            'tuning': {'sensitivity': 100, 'dwell_ms': 400},
+        })
+        # Simulate an older 4-preset settings.json lacking 'tiktok'
+        settings_path = self.legacy.with_name('settings.json')
+        data = json.loads(settings_path.read_text(encoding='utf-8'))
+        data['presets'].pop('tiktok', None)
+        for rec in data['profiles'].values():
+            if rec.get('presets'):
+                rec['presets'].pop('tiktok', None)
+        settings_path.write_text(json.dumps(data), encoding='utf-8')
+
+        migrated = Runtime()
+        snap = migrated.snapshot()
+        self.assertEqual(snap['presets']['youtube']['NEXT'], {'kind': 'seek_forward', 'seconds': 25})
+        self.assertEqual(snap['presets']['tiktok']['SCROLL DOWN'], {'kind': 'short_next'})
+        self.assertEqual(snap['presets']['tiktok']['SCROLL UP'], {'kind': 'short_prev'})
+        self.assertEqual(snap['presets']['tiktok']['WINK LEFT'], {'kind': 'tiktok_like'})
