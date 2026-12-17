@@ -51,12 +51,143 @@ const statusNames = {
 const gestures = {PREV:'Liếc trái', NEXT:'Liếc phải', 'SCROLL UP':'Liếc lên',
   'SCROLL DOWN':'Liếc xuống', SELECT:'Nháy hai mắt', 'HOLD BOTH':'Nhắm giữ hai mắt',
   'WINK LEFT':'Nháy mắt trái', 'WINK RIGHT':'Nháy mắt phải'};
-const kinds = {keys:'Phím tắt', scroll_up:'Cuộn lên', scroll_down:'Cuộn xuống',
-  click:'Bấm chuột', double_click:'Bấm đúp', volume_up:'Tăng âm lượng (+10%)',
-  volume_down:'Giảm âm lượng (-10%)', screen_lock:'Khóa màn hình', off:'Tắt cử chỉ'};
+const kindGroups = [
+  {
+    label: 'Video & YouTube',
+    items: [
+      ['youtube_next', 'Video tiếp theo (YouTube)'],
+      ['youtube_prev', 'Video trước đó (YouTube)'],
+      ['seek_forward', 'Tua tới video'],
+      ['seek_backward', 'Tua lùi video'],
+      ['video_play_pause', 'Phát / Tạm dừng (YouTube)'],
+      ['video_fullscreen', 'Toàn màn hình video'],
+      ['video_mute', 'Tắt / Bật tiếng video'],
+    ],
+  },
+  {
+    label: 'Trình duyệt & Trang web',
+    items: [
+      ['browser_back', 'Quay lại trang trước'],
+      ['browser_forward', 'Đi tới trang sau'],
+      ['tab_prev', 'Quay lại tab trước'],
+      ['tab_next', 'Chuyển tab tiếp theo'],
+      ['browser_reload', 'Tải lại trang'],
+      ['tab_close', 'Đóng tab hiện tại'],
+      ['tab_reopen', 'Mở lại tab vừa đóng'],
+    ],
+  },
+  {
+    label: 'Cuộn & Chuột',
+    items: [
+      ['scroll_up', 'Cuộn lên'],
+      ['scroll_down', 'Cuộn xuống'],
+      ['page_up', 'Lên một trang (Page Up)'],
+      ['page_down', 'Xuống một trang (Page Down)'],
+      ['click', 'Bấm chuột trái'],
+      ['double_click', 'Bấm đúp chuột'],
+      ['right_click', 'Bấm chuột phải'],
+    ],
+  },
+  {
+    label: 'Âm thanh & Hệ thống',
+    items: [
+      ['volume_up', 'Tăng âm lượng'],
+      ['volume_down', 'Giảm âm lượng'],
+      ['volume_mute', 'Tắt / Bật tiếng hệ thống'],
+      ['media_play_pause', 'Phát / Tạm dừng Media'],
+      ['app_switch', 'Chuyển ứng dụng'],
+      ['screen_lock', 'Khóa màn hình'],
+    ],
+  },
+  {
+    label: 'Phím tắt & Khác',
+    items: [
+      ['keys', 'Phím tắt tùy chỉnh'],
+      ['off', 'Tắt cử chỉ'],
+    ],
+  },
+];
+const kinds = Object.fromEntries(kindGroups.flatMap(group => group.items));
+const PRESET_NAMES = {
+  default: 'Mặc định',
+  youtube: 'Xem YouTube',
+  browser: 'Lướt web',
+  reading: 'Đọc tài liệu',
+};
+const PRESET_IDS = ['default', 'youtube', 'browser', 'reading'];
+const BINDING_PRESETS = {
+  default: {
+    PREV: { kind: 'keys', keys: ['left'] },
+    NEXT: { kind: 'keys', keys: ['right'] },
+    'SCROLL UP': { kind: 'scroll_up', amount: 3 },
+    'SCROLL DOWN': { kind: 'scroll_down', amount: 3 },
+    SELECT: { kind: 'click' },
+    'HOLD BOTH': { kind: 'off' },
+    'WINK LEFT': { kind: 'off' },
+    'WINK RIGHT': { kind: 'off' },
+  },
+  youtube: {
+    PREV: { kind: 'seek_backward', seconds: 10 },
+    NEXT: { kind: 'seek_forward', seconds: 10 },
+    'SCROLL UP': { kind: 'volume_up', percent: 10 },
+    'SCROLL DOWN': { kind: 'volume_down', percent: 10 },
+    SELECT: { kind: 'video_play_pause' },
+    'HOLD BOTH': { kind: 'video_fullscreen' },
+    'WINK LEFT': { kind: 'youtube_prev', mode: 'history' },
+    'WINK RIGHT': { kind: 'youtube_next' },
+  },
+  browser: {
+    PREV: { kind: 'browser_back' },
+    NEXT: { kind: 'browser_forward' },
+    'SCROLL UP': { kind: 'scroll_up', amount: 4 },
+    'SCROLL DOWN': { kind: 'scroll_down', amount: 4 },
+    SELECT: { kind: 'click' },
+    'HOLD BOTH': { kind: 'browser_reload' },
+    'WINK LEFT': { kind: 'tab_prev' },
+    'WINK RIGHT': { kind: 'tab_next' },
+  },
+  reading: {
+    PREV: { kind: 'page_up' },
+    NEXT: { kind: 'page_down' },
+    'SCROLL UP': { kind: 'scroll_up', amount: 3 },
+    'SCROLL DOWN': { kind: 'scroll_down', amount: 3 },
+    SELECT: { kind: 'click' },
+    'HOLD BOTH': { kind: 'off' },
+    'WINK LEFT': { kind: 'browser_back' },
+    'WINK RIGHT': { kind: 'browser_forward' },
+  },
+};
+function actionHint(kind, isMac) {
+  const mod = isMac ? '⌘' : 'Ctrl';
+  const nav = isMac ? '⌘' : 'Alt';
+  const map = {
+    youtube_next: 'Shift + N',
+    video_play_pause: 'Phím K',
+    video_fullscreen: 'Phím F',
+    video_mute: 'Phím M',
+    browser_back: isMac ? '⌘ + [' : 'Alt + ←',
+    browser_forward: isMac ? '⌘ + ]' : 'Alt + →',
+    tab_prev: 'Ctrl + Shift + Tab',
+    tab_next: 'Ctrl + Tab',
+    browser_reload: `${mod} + R`,
+    tab_close: `${mod} + W`,
+    tab_reopen: `${mod} + Shift + T`,
+    page_up: 'Page Up',
+    page_down: 'Page Down',
+    click: 'Chuột trái',
+    double_click: 'Nhấp đúp',
+    right_click: 'Chuột phải',
+    volume_mute: 'Tắt / bật loa',
+    media_play_pause: 'Phím Media',
+    app_switch: `${nav} + Tab`,
+    off: 'Không thao tác',
+  };
+  return map[kind] || '';
+}
 let state = null, lastStep = -1, lastCal = false, busy = false;
 let lastGestureSeq = null, eyeFlashText = '', eyeFlashUntil = 0;
 let renderedProfiles = '', renderedEvents = '';
+let draftPresets = null, editingPreset = 'default';
 const settings = $('settings');
 const profilesDialog = $('profiles-dialog');
 
@@ -110,10 +241,55 @@ function mapKeyboardEventToKey(e, allowed) {
   return allowed.includes(mapped) ? mapped : '';
 }
 
+function cloneData(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function sameBinding(a, b) {
+  if (!a || !b || a.kind !== b.kind) return false;
+  const keysA = Object.keys(a), keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every(k => Array.isArray(a[k])
+    ? Array.isArray(b[k]) && a[k].length === b[k].length && a[k].every((v, i) => v === b[k][i])
+    : a[k] === b[k]);
+}
+
+function updateAutoPresetUI() {
+  const autoOn = $('auto-preset').checked;
+  $('auto-preset-desc').textContent = autoOn
+    ? 'Đang bật: tự chuyển sang Xem YouTube khi mở YouTube, Lướt web khi duyệt web, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.'
+    : 'Đang tắt: luôn dùng cố định mẫu đang chọn ở tab bên dưới cho mọi ứng dụng. Bật công tắc để tự động đổi mẫu.';
+  const isMac = (state?.platform || '') === 'darwin';
+  const axTrusted = state?.detected_context ? state.detected_context.ax_trusted !== false : true;
+  $('auto-preset-ax-hint').hidden = !(autoOn && isMac && !axTrusted);
+}
+
+function syncPresetHighlight() {
+  if (draftPresets && editingPreset) {
+    draftPresets[editingPreset] = draftBindings();
+  }
+  const savedPresets = state?.presets || BINDING_PRESETS;
+  document.querySelectorAll('.preset-tab[data-preset]').forEach(btn => {
+    const id = btn.dataset.preset;
+    const isSelected = id === editingPreset;
+    btn.setAttribute('aria-selected', String(isSelected));
+    const dirty = Boolean(draftPresets && savedPresets[id] && !Object.keys(gestures).every(
+      g => sameBinding(draftPresets[id][g], savedPresets[id][g])
+    ));
+    btn.classList.toggle('dirty', dirty);
+    const liveActive = Boolean(state?.auto_preset && state?.effective_preset === id);
+    btn.classList.toggle('live', liveActive);
+    btn.title = liveActive ? `${PRESET_NAMES[id]} (đang tự nhận diện)` : PRESET_NAMES[id];
+  });
+}
+
 function fillBindings(bindings) {
   const allowedKeys = state.key_options || [];
+  const isMac = (state.platform || '') === 'darwin';
+  const seekLimits = state.seek_limits || { min: 5, max: 120, step: 5, default: 10 };
+  const volumeLimits = state.volume_limits || { min: 1, max: 50, default: 10 };
   $('binding-rows').replaceChildren(...Object.entries(gestures).map(([gesture, name], index)=>{
-    const binding = bindings[gesture];
+    const binding = bindings[gesture] || { kind: 'off' };
     const row = document.createElement('div');
     row.className = 'binding-row';
     row.dataset.gesture = gesture;
@@ -122,11 +298,27 @@ function fillBindings(bindings) {
     const label = document.createElement('label');
     label.htmlFor = action.id;
     label.textContent = name;
-    const available = Object.entries(kinds).filter(([kind])=>kind !== 'screen_lock' || state.screen_lock_gestures.includes(gesture));
-    action.replaceChildren(...available.map(([kind, text])=>new Option(text,kind)));
+    action.replaceChildren(...kindGroups.map(group => {
+      const items = group.items.filter(([kind]) => kind !== 'screen_lock' || state.screen_lock_gestures.includes(gesture));
+      const optgroup = document.createElement('optgroup');
+      optgroup.label = group.label;
+      optgroup.append(...items.map(([kind, text]) => new Option(text, kind)));
+      return optgroup;
+    }));
     action.value = binding.kind;
+
     const detail = document.createElement('input');
     detail.autocomplete = 'off';
+    const stepDownBtn = document.createElement('button');
+    stepDownBtn.type = 'button';
+    stepDownBtn.className = 'binding-step';
+    stepDownBtn.textContent = '−';
+    const stepUpBtn = document.createElement('button');
+    stepUpBtn.type = 'button';
+    stepUpBtn.className = 'binding-step';
+    stepUpBtn.textContent = '+';
+    const unitEl = document.createElement('span');
+    unitEl.className = 'binding-unit';
     const clearKeyBtn = document.createElement('button');
     clearKeyBtn.type = 'button';
     clearKeyBtn.className = 'quiet binding-clear';
@@ -136,17 +328,53 @@ function fillBindings(bindings) {
       detail.value = '';
       detail.setCustomValidity('');
       detail.focus();
+      syncPresetHighlight();
     };
     const keyWrap = document.createElement('div');
     keyWrap.className = 'binding-key-wrap';
-    keyWrap.append(detail, clearKeyBtn);
+    keyWrap.append(stepDownBtn, detail, stepUpBtn, unitEl, clearKeyBtn);
+
     const fields = document.createElement('div');
     fields.className = 'binding-detail';
+
     const lockTime = document.createElement('select');
     lockTime.dataset.lockTime = '';
     lockTime.setAttribute('aria-label',`${name} · Thời gian giữ để khóa màn hình`);
     lockTime.replaceChildren(...state.screen_lock_times.map(seconds=>new Option(`Giữ ${seconds} giây`,seconds)));
     lockTime.value = binding.hold_seconds ?? state.screen_lock_default;
+
+    const ytPrevMode = document.createElement('select');
+    ytPrevMode.dataset.youtubePrevMode = '';
+    ytPrevMode.setAttribute('aria-label', `${name} · Chế độ quay lại video trước`);
+    ytPrevMode.replaceChildren(
+      new Option(isMac ? 'Video vừa xem (⌘+[)' : 'Video vừa xem (Alt+←)', 'history'),
+      new Option('Trong playlist (Shift+P)', 'playlist'),
+    );
+    ytPrevMode.value = binding.mode ?? 'history';
+
+    const badge = document.createElement('span');
+    badge.className = 'binding-badge';
+
+    function stepNumber(delta) {
+      const min = Number(detail.min) || 1;
+      const max = Number(detail.max) || 30;
+      const isVol = action.value === 'volume_up' || action.value === 'volume_down';
+      const step = isVol ? 5 : (Number(detail.step) || 1);
+      const base = Number.isFinite(detail.valueAsNumber) ? detail.valueAsNumber : min;
+      let next;
+      if (isVol) {
+        if (delta > 0) next = base < step ? step : Math.floor(base / step + 1) * step;
+        else next = base <= step ? min : Math.ceil(base / step - 1) * step;
+      } else {
+        next = Math.round((base + delta * step) / step) * step;
+      }
+      next = Math.max(min, Math.min(max, next));
+      detail.value = String(next);
+      detail.setCustomValidity('');
+      syncPresetHighlight();
+    }
+    stepDownBtn.onclick = () => stepNumber(-1);
+    stepUpBtn.onclick = () => stepNumber(1);
 
     detail.addEventListener('keydown', e => {
       if (action.value !== 'keys') return;
@@ -168,33 +396,103 @@ function fillBindings(bindings) {
         return;
       }
       detail.value = [...existing, captured].join('+');
+      syncPresetHighlight();
     });
-    detail.oninput = ()=>detail.setCustomValidity('');
-    fields.append(keyWrap, lockTime);
-    function showDetail(value) {
-      const keys = action.value === 'keys';
-      const scroll = action.value.startsWith('scroll_');
-      const lock = action.value === 'screen_lock';
-      fields.hidden = !keys && !scroll && !lock;
-      lockTime.hidden = !lock;
-      keyWrap.hidden = !keys && !scroll;
-      clearKeyBtn.hidden = !keys;
-      detail.required = !keyWrap.hidden;
-      detail.readOnly = keys;
+    detail.oninput = () => {
       detail.setCustomValidity('');
-      detail.type = keys ? 'text' : 'number';
-      detail.min = '1';
-      detail.max = '30';
-      detail.maxLength = 60;
-      detail.placeholder = keys ? 'Nhấn lần lượt từng phím…' : '';
-      detail.setAttribute('aria-label',`${name} · ${keys?'Tổ hợp phím tắt':'Mức cuộn'}`);
-      detail.value = value ?? (scroll ? '3' : '');
+      syncPresetHighlight();
+    };
+    detail.addEventListener('invalid', () => {
+      if (action.value.startsWith('seek_')) {
+        detail.setCustomValidity(`Số giây tua phải là bội số của ${seekLimits.step}, từ ${seekLimits.min} đến ${seekLimits.max} giây.`);
+      } else if (action.value === 'volume_up' || action.value === 'volume_down') {
+        detail.setCustomValidity(`Mức thay đổi âm lượng phải là số nguyên từ ${volumeLimits.min} đến ${volumeLimits.max}%.`);
+      } else if (action.value.startsWith('scroll_')) {
+        detail.setCustomValidity('Mức cuộn phải là số nguyên từ 1 đến 30.');
+      }
+    });
+    lockTime.onchange = syncPresetHighlight;
+    ytPrevMode.onchange = syncPresetHighlight;
+    fields.append(keyWrap, lockTime, ytPrevMode, badge);
+
+    function showDetail(value) {
+      const kind = action.value;
+      const isKeys = kind === 'keys';
+      const isScroll = kind.startsWith('scroll_');
+      const isSeek = kind.startsWith('seek_');
+      const isVolume = kind === 'volume_up' || kind === 'volume_down';
+      const isLock = kind === 'screen_lock';
+      const isYtPrev = kind === 'youtube_prev';
+      const isNumeric = isScroll || isSeek || isVolume;
+      const hasControl = isKeys || isNumeric || isLock || isYtPrev;
+
+      fields.hidden = false;
+      lockTime.hidden = !isLock;
+      ytPrevMode.hidden = !isYtPrev;
+      keyWrap.hidden = !isKeys && !isNumeric;
+      clearKeyBtn.hidden = !isKeys;
+      stepDownBtn.hidden = !isNumeric;
+      stepUpBtn.hidden = !isNumeric;
+      unitEl.hidden = !isNumeric;
+      badge.hidden = hasControl;
+      badge.textContent = hasControl ? '' : actionHint(kind, isMac);
+
+      detail.required = !keyWrap.hidden;
+      detail.readOnly = isKeys;
+      detail.setCustomValidity('');
+      detail.type = isNumeric ? 'number' : 'text';
+      if (isSeek) {
+        detail.min = String(seekLimits.min);
+        detail.max = String(seekLimits.max);
+        detail.step = String(seekLimits.step);
+        unitEl.textContent = 'giây';
+        stepDownBtn.title = `Giảm ${seekLimits.step} giây`;
+        stepUpBtn.title = `Tăng ${seekLimits.step} giây`;
+        stepDownBtn.setAttribute('aria-label', `${name} · Giảm ${seekLimits.step} giây`);
+        stepUpBtn.setAttribute('aria-label', `${name} · Tăng ${seekLimits.step} giây`);
+        detail.setAttribute('aria-label', `${name} · Số giây tua`);
+        detail.value = value ?? String(seekLimits.default);
+      } else if (isVolume) {
+        detail.min = String(volumeLimits.min);
+        detail.max = String(volumeLimits.max);
+        detail.step = '1';
+        unitEl.textContent = '%';
+        stepDownBtn.title = 'Giảm 5%';
+        stepUpBtn.title = 'Tăng 5%';
+        stepDownBtn.setAttribute('aria-label', `${name} · Giảm 5%`);
+        stepUpBtn.setAttribute('aria-label', `${name} · Tăng 5%`);
+        detail.setAttribute('aria-label', `${name} · Mức thay đổi âm lượng (%)`);
+        detail.value = value ?? String(volumeLimits.default);
+      } else if (isScroll) {
+        detail.min = '1';
+        detail.max = '30';
+        detail.step = '1';
+        unitEl.textContent = 'nấc';
+        stepDownBtn.title = 'Giảm 1 nấc cuộn';
+        stepUpBtn.title = 'Tăng 1 nấc cuộn';
+        stepDownBtn.setAttribute('aria-label', `${name} · Giảm 1 nấc cuộn`);
+        stepUpBtn.setAttribute('aria-label', `${name} · Tăng 1 nấc cuộn`);
+        detail.setAttribute('aria-label', `${name} · Mức cuộn`);
+        detail.value = value ?? '3';
+      } else {
+        detail.min = '';
+        detail.max = '';
+        detail.step = '';
+        detail.maxLength = 60;
+        detail.placeholder = isKeys ? 'Nhấn lần lượt từng phím…' : '';
+        detail.setAttribute('aria-label', `${name} · Tổ hợp phím tắt`);
+        detail.value = value ?? '';
+      }
     }
-    action.onchange = ()=>showDetail();
-    showDetail(binding.keys?.join('+') ?? binding.amount);
-    row.append(label,action,fields);
+    action.onchange = () => {
+      showDetail();
+      syncPresetHighlight();
+    };
+    showDetail(binding.keys?.join('+') ?? binding.seconds ?? binding.percent ?? binding.amount);
+    row.append(label, action, fields);
     return row;
   }));
+  syncPresetHighlight();
 }
 
 function draftBindings() {
@@ -205,10 +503,38 @@ function draftBindings() {
     const binding = {kind};
     if (kind === 'keys') binding.keys = detail.value.split('+').map(k=>k.trim()).filter(Boolean);
     if (kind.startsWith('scroll_')) binding.amount = Number(detail.value);
+    if (kind.startsWith('seek_')) binding.seconds = Number(detail.value);
+    if (kind === 'volume_up' || kind === 'volume_down') binding.percent = Number(detail.value);
+    if (kind === 'youtube_prev') binding.mode = row.querySelector('[data-youtube-prev-mode]').value;
     if (kind === 'screen_lock') binding.hold_seconds = Number(row.querySelector('[data-lock-time]').value);
     return [row.dataset.gesture,binding];
   }));
 }
+
+function switchPresetTab(nextPreset) {
+  if (!PRESET_IDS.includes(nextPreset) || !draftPresets) return;
+  if (editingPreset && $('binding-rows').children.length) {
+    draftPresets[editingPreset] = draftBindings();
+  }
+  editingPreset = nextPreset;
+  fillBindings(draftPresets[editingPreset]);
+  $('settings-error').hidden = true;
+}
+
+document.querySelectorAll('.preset-tab[data-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (!state) return;
+    switchPresetTab(btn.dataset.preset);
+  });
+});
+$('auto-preset').onchange = updateAutoPresetUI;
+$('reset-preset').onclick = () => {
+  if (!state || !draftPresets) return;
+  const defaults = state.default_presets || BINDING_PRESETS;
+  draftPresets[editingPreset] = cloneData(defaults[editingPreset]);
+  fillBindings(draftPresets[editingPreset]);
+  $('settings-error').hidden = true;
+};
 
 let confirmDeleteId = null;
 let confirmDeleteTimer = null;
@@ -422,7 +748,13 @@ $('configure').onclick = async ()=>{
   if (state.controlling && !await control('pause')) return;
   const activeProf = state.profiles.find(item => item.id === state.active_profile);
   $('settings-title').textContent = activeProf ? `Cấu hình · ${activeProf.name}` : 'Cấu hình điều khiển';
-  fillBindings(state.bindings);
+  draftPresets = cloneData(state.presets || BINDING_PRESETS);
+  if (!state.presets) draftPresets.default = cloneData(state.bindings);
+  editingPreset = PRESET_IDS.includes(state.effective_preset) ? state.effective_preset
+    : PRESET_IDS.includes(state.active_preset) ? state.active_preset : 'default';
+  $('auto-preset').checked = Boolean(state.auto_preset);
+  updateAutoPresetUI();
+  fillBindings(draftPresets[editingPreset]);
   $('sensitivity').value = state.tuning.sensitivity;
   $('dwell-ms').value = state.tuning.dwell_ms;
   $('settings-error').hidden = true;
@@ -475,11 +807,73 @@ $('delete-profile').onclick = async ()=>{
   resetDeleteConfirm();
   await control('delete_profile', id);
 };
+function validateDraftPreset(presetId, bindings) {
+  const seekLimits = state?.seek_limits || { min: 5, max: 120, step: 5 };
+  const volumeLimits = state?.volume_limits || { min: 1, max: 50 };
+  for (const [gesture, binding] of Object.entries(bindings)) {
+    const label = `${PRESET_NAMES[presetId]} · ${gestures[gesture] || gesture}`;
+    if (binding.kind === 'keys' && (!Array.isArray(binding.keys) || !binding.keys.length)) {
+      return `${label}: cần nhập ít nhất 1 phím tắt.`;
+    }
+    if (binding.kind.startsWith('scroll_') && (!Number.isInteger(binding.amount) || binding.amount < 1 || binding.amount > 30)) {
+      return `${label}: mức cuộn phải từ 1 đến 30.`;
+    }
+    if (binding.kind.startsWith('seek_') && (!Number.isInteger(binding.seconds) || binding.seconds < seekLimits.min || binding.seconds > seekLimits.max || binding.seconds % seekLimits.step !== 0)) {
+      return `${label}: số giây tua phải là bội số của ${seekLimits.step} (${seekLimits.min}–${seekLimits.max} giây).`;
+    }
+    if ((binding.kind === 'volume_up' || binding.kind === 'volume_down') && (!Number.isInteger(binding.percent) || binding.percent < volumeLimits.min || binding.percent > volumeLimits.max)) {
+      return `${label}: mức âm lượng phải từ ${volumeLimits.min} đến ${volumeLimits.max}%.`;
+    }
+  }
+  return '';
+}
+
 $('bindings-form').onsubmit = async event=>{
   event.preventDefault();
+  if (state && (!state.seek_limits || !state.volume_limits || !state.presets)) {
+    $('settings-error').textContent = 'Tiến trình Python đang chạy là bản cũ nên chưa hỗ trợ lưu toàn bộ mẫu & tự động chuyển mẫu. Hãy tắt hẳn Iris Studio (đóng toàn bộ cửa sổ / nhấn Ctrl+C trong Terminal) rồi mở lại.';
+    $('settings-error').hidden = false;
+    $('settings-error').scrollIntoView({block:'nearest'});
+    return;
+  }
+  draftPresets[editingPreset] = draftBindings();
+  for (const presetId of PRESET_IDS) {
+    const err = validateDraftPreset(presetId, draftPresets[presetId]);
+    if (err) {
+      if (presetId !== editingPreset) switchPresetTab(presetId);
+      $('settings-error').textContent = err;
+      $('settings-error').hidden = false;
+      $('settings-error').scrollIntoView({block:'nearest'});
+      return;
+    }
+  }
   const tuning = {sensitivity:$('sensitivity').valueAsNumber, dwell_ms:$('dwell-ms').valueAsNumber};
-  if (await control('save_configuration',{bindings:draftBindings(),tuning})) settings.close();
+  const payload = {
+    presets: draftPresets,
+    active_preset: editingPreset,
+    auto_preset: $('auto-preset').checked,
+    tuning,
+  };
+  if (await control('save_configuration', payload)) settings.close();
 };
+
+function formatBindingDetail(binding) {
+  if (!binding) return '';
+  if (binding.kind === 'keys') return binding.keys.join(' + ');
+  if (binding.kind === 'shutdown') return 'Tắt máy Mac';
+  if (binding.kind === 'screen_lock') {
+    return `${kinds[binding.kind]} (giữ ${binding.hold_seconds ?? state.screen_lock_default} giây)`;
+  }
+  if (binding.kind.startsWith('scroll_')) return `${kinds[binding.kind]} (${binding.amount})`;
+  if (binding.kind === 'volume_up') return `${kinds[binding.kind]} (+${binding.percent ?? 10}%)`;
+  if (binding.kind === 'volume_down') return `${kinds[binding.kind]} (-${binding.percent ?? 10}%)`;
+  if (binding.kind === 'seek_forward') return `${kinds[binding.kind]} (+${binding.seconds} giây)`;
+  if (binding.kind === 'seek_backward') return `${kinds[binding.kind]} (-${binding.seconds} giây)`;
+  if (binding.kind === 'youtube_prev') {
+    return `${kinds[binding.kind]} (${binding.mode === 'playlist' ? 'Playlist' : 'Video vừa xem'})`;
+  }
+  return kinds[binding.kind] || binding.kind;
+}
 
 function showHistory(events) {
   const signature = JSON.stringify(events);
@@ -497,14 +891,11 @@ function showHistory(events) {
     const row = document.createElement('div');
     row.className = 'event';
     const name = document.createElement('strong');
-    const binding = entry.binding;
-    const detail = binding.kind === 'keys' ? binding.keys.join(' + ')
-      : binding.kind === 'shutdown' ? 'Tắt máy Mac'
-      : binding.kind === 'screen_lock' ? `${kinds[binding.kind]} (giữ ${binding.hold_seconds ?? state.screen_lock_default} giây)`
-      : binding.kind.startsWith('scroll_') ? `${kinds[binding.kind]} (${binding.amount})` : kinds[binding.kind];
-    name.textContent = `${gestures[entry.command]} → ${detail}`;
+    const detail = formatBindingDetail(entry.binding);
+    name.textContent = `${gestures[entry.command] || entry.command} → ${detail}`;
     const info = document.createElement('span');
-    info.textContent = `${entry.profile} · ${entry.real?'Điều khiển thật':'Mô phỏng'} · ${new Date(entry.time).toLocaleString('vi-VN')}`;
+    const presetTag = entry.preset && PRESET_NAMES[entry.preset] ? ` · ${PRESET_NAMES[entry.preset]}` : '';
+    info.textContent = `${entry.profile}${presetTag} · ${entry.real?'Điều khiển thật':'Mô phỏng'} · ${new Date(entry.time).toLocaleString('vi-VN')}`;
     row.append(name,info);
     return row;
   }));
@@ -523,6 +914,31 @@ async function refresh(){
   liveTag.classList.toggle('paused',s.status==='PAUSED');
   const profile=s.profiles.find(item=>item.id===s.active_profile);
   $('profile').textContent=profile?`${profile.name}${profile.calibrated?'':' · Chưa hiệu chuẩn'}`:'Chưa có hồ sơ hiệu chuẩn';
+  const activePresetName = PRESET_NAMES[s.effective_preset || s.active_preset || 'default'] || 'Mặc định';
+  const presetEl = $('preset-status');
+  const needsAx = Boolean(s.auto_preset && s.platform === 'darwin' && s.detected_context?.ax_trusted === false);
+  if (s.auto_preset) {
+    const appLabel = s.detected_context?.app ? ` · ${s.detected_context.app}` : '';
+    presetEl.textContent = needsAx
+      ? `✦ Tự động: ${activePresetName}${appLabel} (cần quyền Trợ năng để nhận tab YouTube)`
+      : `✦ Tự động: ${activePresetName}${appLabel}`;
+    presetEl.classList.add('auto');
+  } else {
+    presetEl.textContent = `Mẫu cố định: ${activePresetName}`;
+    presetEl.classList.remove('auto');
+  }
+  const compactPresetEl = $('compact-preset');
+  const compactPresetBox = $('compact-preset-box');
+  if (compactPresetEl && compactPresetBox) {
+    compactPresetEl.textContent = s.auto_preset
+      ? (needsAx ? `✦ ${activePresetName} (thiếu Trợ năng)` : `✦ ${activePresetName}`)
+      : activePresetName;
+    compactPresetBox.classList.toggle('auto', Boolean(s.auto_preset));
+  }
+  if (settings.open) {
+    updateAutoPresetUI();
+    syncPresetHighlight();
+  }
   $('configure').disabled=false;
   $('profiles-btn').disabled=false;
   if (profilesDialog.open) {

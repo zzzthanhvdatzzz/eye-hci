@@ -7,10 +7,15 @@ import threading
 import time
 from uuid import uuid4
 
+from .context import detect_context, is_accessibility_trusted
 from .core import Calibration, Controller, FaceScan, Sample, SCREEN_LOCK_DEFAULT, SCREEN_LOCK_GESTURES, SCREEN_LOCK_TIMES
 from .face_id import FaceRecognizer, SFACE_MODEL_NAME, head_pose, matches_embedding
-from .preferences import (DEFAULT_BINDINGS, DEFAULT_TUNING, KEY_OPTIONS, MAX_PROFILES, Preferences, SavedProfile,
-                          face_signature, matches_closed_face, matches_face, profile_name, validate_bindings, validate_tuning)
+from .preferences import (DEFAULT_BINDINGS, DEFAULT_PRESETS, DEFAULT_TUNING, KEY_OPTIONS, MAX_PROFILES, PRESET_IDS,
+                          Preferences, SavedProfile, SEEK_DEFAULT_SECONDS, SEEK_MAX_SECONDS, SEEK_MIN_SECONDS,
+                          SEEK_STEP_SECONDS, VOLUME_DEFAULT_STEP, VOLUME_MAX_STEP, VOLUME_MIN_STEP,
+                          YOUTUBE_PREV_DEFAULT, YOUTUBE_PREV_MODES, default_presets_copy,
+                          face_signature, matches_closed_face, matches_face, profile_name,
+                          validate_bindings, validate_preset_id, validate_presets, validate_tuning)
 
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE = ROOT / 'profiles' / 'default.json'
@@ -83,6 +88,94 @@ def adjust_volume(delta, py=None):
             py.press(key)
 
 
+def toggle_mute(py=None):
+    """Toggle system output mute."""
+    if sys.platform == 'darwin':
+        script = 'set volume output muted (not (output muted of (get volume settings)))'
+        subprocess.run(['osascript', '-e', script], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    elif py is not None:
+        py.press('volumemute')
+
+
+def send_media_play_pause(py=None):
+    """Toggle system media playback (macOS Now Playing or media play/pause key)."""
+    if sys.platform == 'darwin':
+        import AppKit
+        import Quartz
+        key_code = 16  # NX_KEYTYPE_PLAY
+        for flags, state in ((0xa00, 0xa), (0xb00, 0xb)):
+            ev = AppKit.NSEvent.otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2_(
+                Quartz.NSSystemDefined, (0, 0), flags, 0, 0, 0, 8, (key_code << 16) | (state << 8), -1)
+            Quartz.CGEventPost(0, ev.CGEvent())
+    elif py is not None:
+        py.press('playpause')
+
+
+def seek_video(seconds, py=None):
+    """Seek video forward (>0) or backward (<0) in 5-second steps via arrow keys."""
+    if py is None or not seconds:
+        return
+    key = 'right' if seconds > 0 else 'left'
+    steps = max(1, abs(int(seconds)) // SEEK_STEP_SECONDS)
+    py.press(key, presses=steps, interval=0.03)
+
+
+def _send_macos_hotkey(*keys):
+    """Post a macOS hotkey with explicit CGEvent modifier flags."""
+    import Quartz
+    from pyautogui._pyautogui_osx import keyboardMapping
+
+    modifier_flags = {
+        'shift': Quartz.kCGEventFlagMaskShift,
+        'ctrl': Quartz.kCGEventFlagMaskControl,
+        'command': Quartz.kCGEventFlagMaskCommand,
+        'option': Quartz.kCGEventFlagMaskAlternate,
+        'alt': Quartz.kCGEventFlagMaskAlternate,
+    }
+    normalized = [key.lower() for key in keys]
+    codes = [keyboardMapping.get(key) for key in normalized]
+    if any(code is None for code in codes):
+        return False
+    mods = [(key, code) for key, code in zip(normalized, codes) if key in modifier_flags]
+    regular = [code for key, code in zip(normalized, codes) if key not in modifier_flags]
+    active_flags = 0
+    for key, code in mods:
+        active_flags |= modifier_flags[key]
+        ev = Quartz.CGEventCreateKeyboardEvent(None, code, True)
+        Quartz.CGEventSetFlags(ev, active_flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+        time.sleep(0.015)
+    for code in regular:
+        for is_down in (True, False):
+            ev = Quartz.CGEventCreateKeyboardEvent(None, code, is_down)
+            Quartz.CGEventSetFlags(ev, active_flags)
+            Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+            time.sleep(0.015)
+    for idx in range(len(mods) - 1, -1, -1):
+        _, code = mods[idx]
+        remaining = 0
+        for rem_key, _ in mods[:idx]:
+            remaining |= modifier_flags[rem_key]
+        ev = Quartz.CGEventCreateKeyboardEvent(None, code, False)
+        Quartz.CGEventSetFlags(ev, remaining)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, ev)
+        time.sleep(0.015)
+    return True
+
+
+def send_hotkey(py, *keys):
+    """Dispatch a multi-key shortcut reliably across macOS and other platforms."""
+    if py is None or not keys:
+        return
+    if sys.platform == 'darwin' and getattr(py, '__name__', None) == 'pyautogui':
+        try:
+            if _send_macos_hotkey(*keys):
+                return
+        except Exception:
+            pass
+    py.hotkey(*keys)
+
+
 def draw_face_boxes(preview, faces, status, has_face_id=False):
     """Draw tracking bounding boxes with corner brackets on the 640x360 preview frame."""
     import cv2
@@ -136,6 +229,11 @@ class Runtime:
         self.lock = threading.RLock()
         self.controller = Controller()
         self.preferences = Preferences(PROFILE)
+        self.detected_preset = 'default'
+        self.detected_app = ''
+        self.detected_title = ''
+        self.ax_trusted = True
+        self.last_context_check = 0.0
         self.apply_tuning()
         self.calibration = None
         self.face_scan = None
@@ -168,8 +266,48 @@ class Runtime:
                               f'Đã tải hồ sơ {current.name}. Bật camera để bắt đầu.'
                               if current and current.threshold else 'Bật camera để bắt đầu.'))
 
-    def snapshot(self):
+    @property
+    def active_preset_id(self):
+        prefs = self.preferences
+        if prefs.effective_auto_preset:
+            return self.detected_preset
+        return prefs.effective_active_preset
+
+    @property
+    def current_bindings(self):
+        return self.preferences.effective_presets[self.active_preset_id]
+
+    def sync_screen_lock_holds(self):
+        self.controller.screen_lock_holds = {
+            gesture: binding['hold_seconds'] for gesture, binding in self.current_bindings.items()
+            if binding['kind'] == 'screen_lock'}
+
+    def _apply_context(self, ctx, checked_at):
+        self.last_context_check = checked_at
+        self.ax_trusted = ctx.ax_trusted
+        if ctx.preset is not None and ctx.preset in PRESET_IDS:
+            changed = ctx.preset != self.detected_preset
+            self.detected_preset = ctx.preset
+            self.detected_app = ctx.app
+            self.detected_title = ctx.title
+            if changed:
+                self.sync_screen_lock_holds()
+
+    def refresh_context(self, force=False):
         with self.lock:
+            if not self.preferences.effective_auto_preset and not force:
+                return
+            if not force and time.monotonic() - self.last_context_check < 0.35:
+                return
+        ctx = detect_context()
+        with self.lock:
+            self._apply_context(ctx, time.monotonic())
+
+    def snapshot(self):
+        self.refresh_context()
+        with self.lock:
+            if not self.preferences.effective_auto_preset:
+                self.ax_trusted = is_accessibility_trusted()
             prefs = self.preferences
             current = prefs.current
             s = dict(self.state, events=list(prefs.events), real=self.real,
@@ -179,7 +317,20 @@ class Runtime:
                                     verified=record.face is not None,
                                     has_face_id=record.face_embedding is not None)
                                for identifier, record in prefs.profiles.items()],
-                     bindings=prefs.effective_bindings, tuning=prefs.effective_tuning, key_options=KEY_OPTIONS,
+                     bindings=self.current_bindings,
+                     presets=prefs.effective_presets,
+                     default_presets=DEFAULT_PRESETS,
+                     active_preset=prefs.effective_active_preset,
+                     auto_preset=prefs.effective_auto_preset,
+                     effective_preset=self.active_preset_id,
+                     detected_context=dict(preset=self.detected_preset, app=self.detected_app,
+                                           title=self.detected_title, ax_trusted=self.ax_trusted),
+                     tuning=prefs.effective_tuning, key_options=KEY_OPTIONS,
+                     platform=sys.platform,
+                     seek_limits=dict(min=SEEK_MIN_SECONDS, max=SEEK_MAX_SECONDS,
+                                      step=SEEK_STEP_SECONDS, default=SEEK_DEFAULT_SECONDS),
+                     volume_limits=dict(min=VOLUME_MIN_STEP, max=VOLUME_MAX_STEP, default=VOLUME_DEFAULT_STEP),
+                     youtube_prev_modes=list(YOUTUBE_PREV_MODES),
                      screen_lock_gestures=sorted(SCREEN_LOCK_GESTURES) if sys.platform == 'darwin' else [],
                      screen_lock_times=SCREEN_LOCK_TIMES, screen_lock_default=SCREEN_LOCK_DEFAULT,
                      controlling=not self.controller.paused)
@@ -211,9 +362,7 @@ class Runtime:
         tuning = self.preferences.effective_tuning
         self.controller.dwell = tuning['dwell_ms'] / 1000
         self.controller.threshold_scale = 100 / tuning['sensitivity']
-        self.controller.screen_lock_holds = {
-            gesture: binding['hold_seconds'] for gesture, binding in self.preferences.effective_bindings.items()
-            if binding['kind'] == 'screen_lock'}
+        self.sync_screen_lock_holds()
 
     def reset_input(self, require_frame=False):
         self.controller.paused = True
@@ -369,8 +518,10 @@ class Runtime:
                 if any(record.name.casefold() == name.casefold() for record in prefs.profiles.values()):
                     raise ValueError('Tên hồ sơ đã được sử dụng.')
                 identifier = uuid4().hex
+                presets = default_presets_copy()
                 prefs.save(profiles={**prefs.profiles, identifier: SavedProfile(
-                    name, bindings=dict(DEFAULT_BINDINGS), tuning=dict(DEFAULT_TUNING))}, active=identifier)
+                    name, bindings=dict(presets['default']), tuning=dict(DEFAULT_TUNING),
+                    presets=presets, active_preset='default', auto_preset=False)}, active=identifier)
                 self.load_selected()
             elif action in ('select_profile', 'delete_profile'):
                 if not isinstance(value, str) or value not in prefs.profiles:
@@ -391,20 +542,40 @@ class Runtime:
                     if not isinstance(value, dict):
                         raise ValueError('Cấu hình không hợp lệ.')
                     tuning = validate_tuning(value.get('tuning'))
-                    bindings = validate_bindings(value.get('bindings'))
+                    if 'presets' in value:
+                        presets = validate_presets(value.get('presets'))
+                        active_preset = validate_preset_id(value.get('active_preset', prefs.effective_active_preset))
+                        auto_preset = value.get('auto_preset', prefs.effective_auto_preset)
+                        if not isinstance(auto_preset, bool):
+                            raise ValueError('Chế độ tự động chuyển mẫu không hợp lệ.')
+                        bindings = dict(presets[active_preset])
+                    else:
+                        bindings = validate_bindings(value.get('bindings'))
+                        active_preset = prefs.effective_active_preset
+                        auto_preset = prefs.effective_auto_preset
+                        presets = {**prefs.effective_presets, active_preset: bindings}
                 else:
                     tuning = prefs.effective_tuning
                     bindings = validate_bindings(value)
+                    active_preset = prefs.effective_active_preset
+                    auto_preset = prefs.effective_auto_preset
+                    presets = {**prefs.effective_presets, active_preset: bindings}
                 if self.real:
-                    self.validate_platform_keys(bindings)
+                    for preset_bindings in presets.values():
+                        self.validate_platform_keys(preset_bindings)
                 current = prefs.current
                 if current is not None:
                     updated = SavedProfile(current.name, current.threshold, current.face,
-                                           current.face_embedding, bindings, tuning)
+                                           current.face_embedding, bindings, tuning,
+                                           presets, active_preset, auto_preset)
                     prefs.save(profiles={**prefs.profiles, prefs.active: updated},
-                               bindings=bindings, tuning=tuning)
+                               bindings=bindings, presets=presets,
+                               active_preset=active_preset, auto_preset=auto_preset, tuning=tuning)
                 else:
-                    prefs.save(bindings=bindings, tuning=tuning)
+                    prefs.save(bindings=bindings, presets=presets,
+                               active_preset=active_preset, auto_preset=auto_preset, tuning=tuning)
+                if auto_preset:
+                    self.last_context_check = 0.0
                 self.apply_tuning()
                 self.reset_input()
                 if self.state['status'] in ('PAUSED', 'ACTIVE', 'STOPPED'):
@@ -418,7 +589,8 @@ class Runtime:
                     pyautogui.FAILSAFE = True
                     self.py = pyautogui
                 if value:
-                    self.validate_platform_keys(prefs.effective_bindings)
+                    for preset_bindings in prefs.effective_presets.values():
+                        self.validate_platform_keys(preset_bindings)
                 self.real = value
                 self.reset_input(require_frame=True)
                 if self.state['status'] in ('PAUSED', 'ACTIVE', 'STOPPED'):
@@ -443,7 +615,8 @@ class Runtime:
             return self.jpeg
 
     def prepare_emit(self, cmd):
-        binding = dict(self.preferences.effective_bindings[cmd])
+        preset_id = self.active_preset_id
+        binding = dict(self.preferences.effective_presets[preset_id][cmd])
         kind = binding['kind']
         self.state['last_gesture'] = cmd
         self.state['gesture_seq'] = self.state.get('gesture_seq', 0) + 1
@@ -452,37 +625,84 @@ class Runtime:
         if self.real and kind == 'screen_lock':
             self.reset_input()
             self.state.update(status='PAUSED', message='Đã gửi phím tắt khóa màn hình.')
-        return (cmd, binding, self.real, self.py)
+        return (cmd, binding, self.real, self.py, preset_id)
 
     def dispatch_action(self, action):
         if action is None:
             return
-        cmd, binding, real, py = action
+        cmd, binding, real, py, preset_id = action
         kind = binding['kind']
+        is_mac = sys.platform == 'darwin'
         if real and py is not None:
             if kind == 'keys':
                 keys = binding['keys']
                 if len(keys) == 1:
                     py.press(keys[0])
                 else:
-                    py.hotkey(*keys)
+                    send_hotkey(py, *keys)
             elif kind == 'click':
                 py.click()
             elif kind == 'double_click':
                 py.doubleClick(interval=.12)
+            elif kind == 'right_click':
+                py.rightClick()
             elif kind == 'volume_up':
-                adjust_volume(10, py)
+                adjust_volume(binding.get('percent', VOLUME_DEFAULT_STEP), py)
             elif kind == 'volume_down':
-                adjust_volume(-10, py)
+                adjust_volume(-binding.get('percent', VOLUME_DEFAULT_STEP), py)
+            elif kind == 'volume_mute':
+                toggle_mute(py)
+            elif kind == 'media_play_pause':
+                send_media_play_pause(py)
+            elif kind == 'youtube_next':
+                send_hotkey(py, 'shift', 'n')
+            elif kind == 'youtube_prev':
+                if binding.get('mode', YOUTUBE_PREV_DEFAULT) == 'playlist':
+                    send_hotkey(py, 'shift', 'p')
+                elif is_mac:
+                    send_hotkey(py, 'command', '[')
+                else:
+                    send_hotkey(py, 'alt', 'left')
+            elif kind == 'seek_forward':
+                seek_video(binding['seconds'], py)
+            elif kind == 'seek_backward':
+                seek_video(-binding['seconds'], py)
+            elif kind == 'video_play_pause':
+                py.press('k')
+            elif kind == 'video_fullscreen':
+                py.press('f')
+            elif kind == 'video_mute':
+                py.press('m')
+            elif kind == 'browser_back':
+                send_hotkey(py, 'command', '[') if is_mac else send_hotkey(py, 'alt', 'left')
+            elif kind == 'browser_forward':
+                send_hotkey(py, 'command', ']') if is_mac else send_hotkey(py, 'alt', 'right')
+            elif kind == 'tab_next':
+                send_hotkey(py, 'ctrl', 'tab')
+            elif kind == 'tab_prev':
+                send_hotkey(py, 'ctrl', 'shift', 'tab')
+            elif kind == 'browser_reload':
+                send_hotkey(py, 'command', 'r') if is_mac else send_hotkey(py, 'ctrl', 'r')
+            elif kind == 'tab_close':
+                send_hotkey(py, 'command', 'w') if is_mac else send_hotkey(py, 'ctrl', 'w')
+            elif kind == 'tab_reopen':
+                send_hotkey(py, 'command', 'shift', 't') if is_mac else send_hotkey(py, 'ctrl', 'shift', 't')
+            elif kind == 'page_up':
+                py.press('pageup')
+            elif kind == 'page_down':
+                py.press('pagedown')
+            elif kind == 'app_switch':
+                send_hotkey(py, 'command', 'tab') if is_mac else send_hotkey(py, 'alt', 'tab')
             elif kind == 'screen_lock':
-                py.hotkey('ctrl', 'command', 'q')
-            else:
+                send_hotkey(py, 'ctrl', 'command', 'q')
+            elif kind in ('scroll_up', 'scroll_down'):
                 py.scroll(binding['amount'] * (1 if kind == 'scroll_up' else -1))
         with self.lock:
             if self.preferences.current is not None:
-                self.preferences.log(cmd, binding, real)
+                self.preferences.log(cmd, binding, real, preset=preset_id)
 
     def emit(self, cmd):
+        self.refresh_context()
         with self.lock:
             action = self.prepare_emit(cmd)
         self.dispatch_action(action)
@@ -497,8 +717,10 @@ class Runtime:
                 fs.error = 'Không thu được dữ liệu Face ID. Hãy thử quét lại.'
                 return
             identifier = uuid4().hex
+            presets = default_presets_copy()
             new_profile = SavedProfile(fs.name, None, face_med, emb_avg,
-                                       dict(DEFAULT_BINDINGS), dict(DEFAULT_TUNING))
+                                       dict(presets['default']), dict(DEFAULT_TUNING),
+                                       presets, 'default', False)
             prefs.save(profiles={**prefs.profiles, identifier: new_profile}, active=identifier)
             self.controller.profile = None
             self.apply_tuning()
@@ -510,7 +732,8 @@ class Runtime:
                 return
             updated = SavedProfile(target.name, target.threshold,
                                    face_med or target.face, emb_avg or target.face_embedding,
-                                   target.bindings, target.tuning)
+                                   target.bindings, target.tuning,
+                                   target.presets, target.active_preset, target.auto_preset)
             prefs.save(profiles={**prefs.profiles, fs.profile_id: updated}, active=prefs.active)
             saved_name = target.name
         stop_after = fs.stop_camera_after
@@ -536,8 +759,12 @@ class Runtime:
         face_sig = cal.face or (current.face if current else None)
         p_bindings = current.bindings if current and current.bindings is not None else dict(prefs.effective_bindings)
         p_tuning = current.tuning if current and current.tuning is not None else dict(prefs.effective_tuning)
+        p_presets = current.presets if current and current.presets is not None else default_presets_copy(p_bindings)
+        p_active_preset = current.active_preset if current is not None else prefs.effective_active_preset
+        p_auto_preset = current.auto_preset if current is not None else prefs.effective_auto_preset
         prefs.save(profiles={**prefs.profiles, identifier: SavedProfile(
-            name, threshold, face_sig, face_emb, p_bindings, p_tuning)}, active=identifier)
+            name, threshold, face_sig, face_emb, p_bindings, p_tuning,
+            p_presets, p_active_preset, p_auto_preset)}, active=identifier)
         self.controller.set_profile(threshold)
         self.calibration = None
         self.smooth = None
@@ -742,6 +969,7 @@ class Runtime:
                     else:
                         self.begin_calibration()
             while not self.stop_event.is_set():
+                self.refresh_context()
                 with self.lock:
                     frame_epoch = self.frame_epoch
                 ok, frame = cap.read()

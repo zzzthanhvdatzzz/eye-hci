@@ -4,9 +4,9 @@
 </script><link rel="stylesheet" href="/style.css"></head>
 <body><div class="orb orb-one"></div><div class="orb orb-two"></div>
 <div class="shell"><header><a class="brand" href="/" aria-label="Iris Studio"><span class="brand-icon">◉</span><span>iris<span class="brand-light"> / studio</span></span></a><div class="header-tools"><span class="local">● XỬ LÝ TRÊN MÁY CỦA BẠN</span><div class="theme-picker" role="group" aria-label="Chế độ giao diện"><button type="button" data-theme-choice="light" aria-pressed="false">☀ Sáng</button><button type="button" data-theme-choice="dark" aria-pressed="false">☾ Tối</button><button type="button" data-theme-choice="system" title="Kính nhìn xuyên ứng dụng phía sau trong bản desktop; nền mờ dự phòng trong trình duyệt" aria-pressed="false">◐ Hệ thống</button></div><div class="window-tools"><button id="compact-window" title="Thu gọn thành cửa sổ nổi luôn ở trên">▣ Thu gọn</button><button id="minimize-window" title="Thu nhỏ xuống Dock" hidden>—</button></div></div></header>
-<main><div class="intro"><div><div class="eyebrow">EYE HUMAN–COMPUTER INTERACTION</div><h1>Một ánh nhìn.<br><span>Mọi kết nối.</span></h1><p>Điều khiển bằng mắt, theo cách tự nhiên của bạn.</p></div><div class="session glass"><span class="tiny">PHIÊN HIỆN TẠI</span><strong id="status">Chưa kết nối</strong><span id="profile">Chưa có hồ sơ hiệu chuẩn</span></div></div>
+<main><div class="intro"><div><div class="eyebrow">EYE HUMAN–COMPUTER INTERACTION</div><h1>Một ánh nhìn.<br><span>Mọi kết nối.</span></h1><p>Điều khiển bằng mắt, theo cách tự nhiên của bạn.</p></div><div class="session glass"><span class="tiny">PHIÊN HIỆN TẠI</span><strong id="status">Chưa kết nối</strong><span id="profile">Chưa có hồ sơ hiệu chuẩn</span><span id="preset-status" class="preset-status">Mẫu cố định: Mặc định</span></div></div>
 <div class="workspace"><section class="glass camera-panel"><div class="panel-head"><h2><span class="dot" id="face-dot"></span> Camera trực tiếp</h2><span class="tag" id="fps">— FPS</span></div><div class="video-wrap"><img id="camera" alt="Hình ảnh camera trực tiếp" hidden><div id="camera-placeholder"><span class="camera-symbol">◎</span><h3>Sẵn sàng khi bạn sẵn sàng</h3><p>Bật camera để đôi mắt và giao diện kết nối.</p></div><span class="video-label" id="video-label">CAMERA ĐANG TẮT</span></div><div class="camera-foot"><span>↔ Hình ảnh phản chiếu</span><span>Video không được tải lên mạng</span></div></section>
-<section class="glass eyes-panel"><div class="panel-head"><h2>Đôi mắt đồng hành</h2><span class="tag" id="live-status">LIVE · 3D</span></div><div class="eye-scene"><canvas id="eyes" aria-label="Đôi mắt 3D phản hồi theo hướng nhìn và độ mở mắt"></canvas><div id="webgl-fallback" hidden>Trình duyệt chưa hỗ trợ WebGL. Camera và điều khiển vẫn sử dụng được.</div><span class="scene-caption">Ánh nhìn của bạn, được phản chiếu.</span></div><div class="gaze-info"><div><span class="tiny">HƯỚNG NHÌN</span><strong id="direction">Nhìn thẳng</strong></div><div class="gaze-bars"><label>TRÁI <meter id="left-eye" min="0" max="1" value="1"></meter></label><label>PHẢI <meter id="right-eye" min="0" max="1" value="1"></meter></label></div></div><div class="compact-dwell"><div class="compact-eye-box" id="compact-eye-box"><span class="tiny">TRẠNG THÁI MẮT</span><strong id="compact-eye-action">Mở hai mắt</strong></div><div class="dwell"><span id="compact-dwell-text">Giữ để xác nhận</span><span id="compact-dwell-label">0%</span></div><div class="progress"><div id="compact-dwell-progress"></div></div></div></section></div>
+<section class="glass eyes-panel"><div class="panel-head"><h2>Đôi mắt đồng hành</h2><span class="tag" id="live-status">LIVE · 3D</span></div><div class="eye-scene"><canvas id="eyes" aria-label="Đôi mắt 3D phản hồi theo hướng nhìn và độ mở mắt"></canvas><div id="webgl-fallback" hidden>Trình duyệt chưa hỗ trợ WebGL. Camera và điều khiển vẫn sử dụng được.</div><span class="scene-caption">Ánh nhìn của bạn, được phản chiếu.</span></div><div class="gaze-info"><div><span class="tiny">HƯỚNG NHÌN</span><strong id="direction">Nhìn thẳng</strong></div><div class="gaze-bars"><label>TRÁI <meter id="left-eye" min="0" max="1" value="1"></meter></label><label>PHẢI <meter id="right-eye" min="0" max="1" value="1"></meter></label></div></div><div class="compact-dwell"><div class="compact-preset-box" id="compact-preset-box"><span class="tiny">MẪU CẤU HÌNH</span><strong id="compact-preset">Mặc định</strong></div><div class="compact-eye-box" id="compact-eye-box"><span class="tiny">TRẠNG THÁI MẮT</span><strong id="compact-eye-action">Mở hai mắt</strong></div><div class="dwell"><span id="compact-dwell-text">Giữ để xác nhận</span><span id="compact-dwell-label">0%</span></div><div class="progress"><div id="compact-dwell-progress"></div></div></div></section></div>
 <section class="glass controls"><div class="control-primary"><button id="start" class="primary">◉ Bật camera</button><button id="calibrate">✧ Hiệu chuẩn</button><button id="profiles-btn" aria-haspopup="dialog" disabled>Hồ sơ</button><button id="configure" aria-haspopup="dialog" disabled>Cấu hình</button><button id="resume">▷ Tiếp tục</button><button id="pause">Ⅱ Tạm dừng</button><button id="stop" class="quiet">Dừng camera</button></div><label class="mode"><input id="real" type="checkbox"><span class="switch"></span><span>Điều khiển thật<small id="mode-label">Đang mô phỏng lệnh</small></span></label></section>
 <div id="notice" role="status" aria-live="polite">Bật camera để bắt đầu.</div>
 <p id="control-error" class="form-error" role="alert" hidden></p>
@@ -70,21 +70,39 @@
     <button type="button" id="close-settings">Đóng</button>
   </div>
   <form id="bindings-form" class="settings-section" aria-labelledby="bindings-title">
-    <div class="settings-head">
-      <h3 id="bindings-title">Thao tác theo cử chỉ</h3>
+    <div class="auto-preset-card">
+      <label class="mode auto-preset-toggle">
+        <input id="auto-preset" type="checkbox">
+        <span class="switch"></span>
+        <span>
+          <strong>Tự động chuyển mẫu theo ứng dụng &amp; trang web</strong>
+          <small id="auto-preset-desc">Tự dùng Xem YouTube khi mở YouTube, Lướt web khi dùng trình duyệt, Đọc tài liệu khi mở PDF/văn bản và Mặc định cho ứng dụng khác.</small>
+        </span>
+      </label>
+      <p id="auto-preset-ax-hint" class="settings-hint auto-preset-warn" hidden>Lưu ý macOS: cần cấp quyền <strong>Trợ năng (Accessibility)</strong> cho Terminal / Iris Studio để tự động phân biệt tab YouTube bên trong trình duyệt.</p>
     </div>
-    <p class="settings-hint" id="shortcut-help">Với <strong>Phím tắt</strong>, nhấp vào ô phím rồi nhấn lần lượt từng nút trên bàn phím (nhả tay sau mỗi nút), ví dụ nhấn <kbd>Command</kbd> rồi nhấn <kbd>Space</kbd> để tạo <kbd>command+space</kbd> (tối đa 4 phím).</p>
+    <div class="settings-head preset-head">
+      <h3 id="bindings-title">Chỉnh sửa các mẫu cử chỉ</h3>
+      <button type="button" id="reset-preset" class="quiet preset-reset">Đặt lại mẫu này</button>
+    </div>
+    <div class="preset-tabs" role="tablist" aria-label="Danh sách mẫu cấu hình">
+      <button type="button" class="preset-tab" role="tab" data-preset="default" aria-selected="true">Mặc định</button>
+      <button type="button" class="preset-tab" role="tab" data-preset="youtube" aria-selected="false">Xem YouTube</button>
+      <button type="button" class="preset-tab" role="tab" data-preset="browser" aria-selected="false">Lướt web</button>
+      <button type="button" class="preset-tab" role="tab" data-preset="reading" aria-selected="false">Đọc tài liệu</button>
+    </div>
+    <p class="settings-hint" id="shortcut-help">Chuyển qua lại các tab mẫu ở trên để chỉnh riêng từng mẫu — mọi thay đổi trên cả 4 mẫu đều được giữ lại và lưu cùng lúc khi nhấn <strong>Lưu tất cả cấu hình</strong>. Với <strong>Phím tắt tùy chỉnh</strong>, nhấp vào ô phím rồi nhấn lần lượt từng nút (tối đa 4 phím).</p>
     <div id="binding-rows" aria-describedby="shortcut-help"></div>
-    <p class="settings-hint">Nháy hai mắt: nhắm 0,23–0,50 giây rồi mở lại. Nháy một mắt: nhắm riêng mắt đó rồi mở. Khóa màn hình macOS áp dụng cho giữ một hướng liếc hoặc nhắm giữ hai mắt. Chọn 1, 3 hoặc 5 giây. Mặc định là 3 giây.</p>
+    <p class="settings-hint">Tua video điều chỉnh theo bước <strong>5 giây</strong> (5–120 giây, gửi phím ← / →). Video trước đó mặc định quay lại video vừa xem hoặc đổi sang chế độ playlist (Shift+P). Âm lượng tùy chỉnh từ <strong>1–50%</strong>. Khóa màn hình macOS áp dụng cho giữ một hướng liếc hoặc nhắm giữ hai mắt (1, 3 hoặc 5 giây).</p>
     <fieldset class="gaze-tuning">
       <legend>Độ nhạy hướng nhìn</legend>
       <div class="settings-line">
         <label for="sensitivity">Độ nhạy (%) <input id="sensitivity" type="number" min="75" max="150" step="5" required></label>
         <label for="dwell-ms">Giữ hướng (ms) <input id="dwell-ms" type="number" min="200" max="1200" step="25" required></label>
       </div>
-      <p class="settings-hint">Mặc định 100% và 400 ms. Tăng độ nhạy nếu liếc nhẹ khó nhận. Giảm thời gian giữ nếu muốn ra lệnh sớm hơn. Cài đặt cử chỉ và độ nhạy được lưu riêng theo từng hồ sơ đang dùng.</p>
+      <p class="settings-hint">Mặc định 100% và 400 ms. Tăng độ nhạy nếu liếc nhẹ khó nhận. Giảm thời gian giữ nếu muốn ra lệnh sớm hơn. Toàn bộ 4 mẫu cử chỉ, chế độ tự động và độ nhạy được lưu riêng theo từng hồ sơ đang dùng.</p>
     </fieldset>
-    <button class="primary" type="submit" id="save-bindings">Lưu cấu hình</button>
+    <button class="primary" type="submit" id="save-bindings">Lưu tất cả cấu hình</button>
   </form>
   <p id="settings-error" class="form-error" role="alert" hidden></p>
 </dialog>

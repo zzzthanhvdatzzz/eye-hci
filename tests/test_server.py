@@ -47,10 +47,40 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(post('save_bindings', {}), 400)
         bindings = first['bindings']
         bindings['SCROLL UP'] = {'kind': 'keys', 'keys': ['Ctrl', 'Shift', 'T']}
+        bindings['NEXT'] = {'kind': 'seek_forward', 'seconds': 20}
+        bindings['PREV'] = {'kind': 'youtube_prev', 'mode': 'playlist'}
+        bindings['WINK RIGHT'] = {'kind': 'youtube_next'}
+        bindings['WINK LEFT'] = {'kind': 'browser_back'}
+        bindings['SCROLL DOWN'] = {'kind': 'volume_down', 'percent': 15}
         self.assertEqual(post('save_bindings', bindings), 200)
         saved = Runtime().snapshot()
         self.assertEqual(saved['active_profile'], lan)
         self.assertEqual(saved['bindings']['SCROLL UP']['keys'], ['ctrl', 'shift', 't'])
+        self.assertEqual(saved['bindings']['NEXT'], {'kind': 'seek_forward', 'seconds': 20})
+        self.assertEqual(saved['bindings']['PREV'], {'kind': 'youtube_prev', 'mode': 'playlist'})
+        self.assertEqual(saved['bindings']['WINK RIGHT'], {'kind': 'youtube_next'})
+        self.assertEqual(saved['bindings']['WINK LEFT'], {'kind': 'browser_back'})
+        self.assertEqual(saved['bindings']['SCROLL DOWN'], {'kind': 'volume_down', 'percent': 15})
+        self.assertEqual(post('save_bindings', bindings | {'NEXT': {'kind': 'seek_forward', 'seconds': 7}}), 400)
+        self.assertEqual(post('save_bindings', bindings | {'SCROLL DOWN': {'kind': 'volume_down', 'percent': 60}}), 400)
+        # Save all 4 presets + auto_preset in one single configuration request
+        all_presets = first['presets']
+        all_presets['youtube']['NEXT'] = {'kind': 'seek_forward', 'seconds': 30}
+        all_presets['browser']['PREV'] = {'kind': 'browser_back'}
+        self.assertEqual(post('save_configuration', {
+            'presets': all_presets,
+            'active_preset': 'youtube',
+            'auto_preset': True,
+            'tuning': {'sensitivity': 105, 'dwell_ms': 350},
+        }), 200)
+        with patch('eye_hci.runtime.detect_context') as det:
+            from eye_hci.context import ActiveContext
+            det.return_value = ActiveContext('youtube', 'Google Chrome', 'Clip - YouTube')
+            reloaded = Runtime().snapshot()
+        self.assertTrue(reloaded['auto_preset'])
+        self.assertEqual(reloaded['effective_preset'], 'youtube')
+        self.assertEqual(reloaded['presets']['youtube']['NEXT'], {'kind': 'seek_forward', 'seconds': 30})
+        self.assertEqual(reloaded['presets']['browser']['PREV'], {'kind': 'browser_back'})
         self.assertEqual(post('delete_profile', lan), 200)
         self.assertNotEqual(self.runtime.snapshot()['active_profile'], lan)
 

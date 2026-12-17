@@ -239,20 +239,43 @@ class RuntimeTests(unittest.TestCase):
         self.assertIsNone(reloaded.preferences.current.threshold)
         self.assertEqual(len(reloaded.preferences.current.face_embedding), 5)
 
-    def test_volume_up_and_down_bindings_dispatch_10_percent(self):
+    def test_volume_up_and_down_bindings_dispatch_custom_and_default_percent(self):
         runtime = self.runtime
         self.add_calibrated('Lan', self.face)
-        bindings = runtime.snapshot()['bindings'] | {
+        base = runtime.snapshot()['bindings']
+        # Omitting percent defaults to 10% for backwards compatibility
+        runtime.command('save_bindings', base | {
             'SCROLL UP': {'kind': 'volume_up'},
             'SCROLL DOWN': {'kind': 'volume_down'},
-        }
-        runtime.command('save_bindings', bindings)
+        })
+        self.assertEqual(runtime.snapshot()['bindings']['SCROLL UP'], {'kind': 'volume_up', 'percent': 10})
+        self.assertEqual(runtime.snapshot()['bindings']['SCROLL DOWN'], {'kind': 'volume_down', 'percent': 10})
         runtime.py = Mock()
         runtime.command('real', True)
         with patch('eye_hci.runtime.adjust_volume') as adjust:
             runtime.emit('SCROLL UP')
             runtime.emit('SCROLL DOWN')
             self.assertEqual(adjust.call_args_list, [((10, runtime.py),), ((-10, runtime.py),)])
+
+        # Custom percentages persist across reload and dispatch exact deltas
+        runtime.command('save_bindings', base | {
+            'SCROLL UP': {'kind': 'volume_up', 'percent': 5},
+            'SCROLL DOWN': {'kind': 'volume_down', 'percent': 25},
+        })
+        reloaded = Runtime()
+        self.assertEqual(reloaded.snapshot()['bindings']['SCROLL UP'], {'kind': 'volume_up', 'percent': 5})
+        self.assertEqual(reloaded.snapshot()['bindings']['SCROLL DOWN'], {'kind': 'volume_down', 'percent': 25})
+        reloaded.py = Mock()
+        reloaded.command('real', True)
+        with patch('eye_hci.runtime.adjust_volume') as adjust:
+            reloaded.emit('SCROLL UP')
+            reloaded.emit('SCROLL DOWN')
+            self.assertEqual(adjust.call_args_list, [((5, reloaded.py),), ((-25, reloaded.py),)])
+
+        for bad in (0, -5, 51, 10.5, True, '10'):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    runtime.command('save_bindings', base | {'SCROLL UP': {'kind': 'volume_up', 'percent': bad}})
 
     def test_each_profile_keeps_its_own_bindings_and_tuning(self):
         runtime = self.runtime
@@ -269,7 +292,7 @@ class RuntimeTests(unittest.TestCase):
 
         # Switching back to Lan restores Lan's own bindings & tuning
         runtime.command('select_profile', lan)
-        self.assertEqual(runtime.snapshot()['bindings']['NEXT'], {'kind': 'volume_up'})
+        self.assertEqual(runtime.snapshot()['bindings']['NEXT'], {'kind': 'volume_up', 'percent': 10})
         self.assertEqual(runtime.snapshot()['tuning'], {'sensitivity': 125, 'dwell_ms': 300})
         self.assertAlmostEqual(runtime.controller.dwell, 0.3)
 
@@ -358,8 +381,10 @@ class RuntimeTests(unittest.TestCase):
         self.add_calibrated('Lan', self.face)
         path = self.runtime.preferences.path
         data = json.loads(path.read_text())
+        data.pop('presets', None)
         for rec in data['profiles'].values():
             rec.pop('bindings', None)
+            rec.pop('presets', None)
         data['bindings']['HOLD BOTH'] = {'kind': 'shutdown'}
         data['bindings']['SELECT'] = {'kind': 'shutdown'}
         path.write_text(json.dumps(data))
@@ -453,3 +478,272 @@ class RuntimeTests(unittest.TestCase):
         before_seq = runtime.snapshot()['gesture_seq']
         runtime.emit('SELECT')
         self.assertEqual(runtime.snapshot()['gesture_seq'], before_seq + 1)
+
+    def test_youtube_and_seek_bindings_dispatch_and_persist(self):
+        runtime = self.runtime
+        self.add_calibrated('Lan', self.face)
+        bindings = runtime.snapshot()['bindings'] | {
+            'NEXT': {'kind': 'youtube_next'},
+            'PREV': {'kind': 'youtube_prev', 'mode': 'playlist'},
+            'SCROLL UP': {'kind': 'seek_forward', 'seconds': 25},
+            'SCROLL DOWN': {'kind': 'seek_backward', 'seconds': 15},
+            'SELECT': {'kind': 'video_play_pause'},
+            'HOLD BOTH': {'kind': 'video_fullscreen'},
+            'WINK LEFT': {'kind': 'video_mute'},
+            'WINK RIGHT': {'kind': 'youtube_prev', 'mode': 'history'},
+        }
+        runtime.command('save_bindings', bindings)
+        reloaded = Runtime()
+        self.assertEqual(reloaded.snapshot()['bindings']['SCROLL UP'], {'kind': 'seek_forward', 'seconds': 25})
+        self.assertEqual(reloaded.snapshot()['bindings']['SCROLL DOWN'], {'kind': 'seek_backward', 'seconds': 15})
+        self.assertEqual(reloaded.snapshot()['bindings']['PREV'], {'kind': 'youtube_prev', 'mode': 'playlist'})
+        self.assertEqual(reloaded.snapshot()['bindings']['WINK RIGHT'], {'kind': 'youtube_prev', 'mode': 'history'})
+
+        reloaded.py = Mock()
+        reloaded.command('real', True)
+        for gesture in ('NEXT', 'PREV', 'SCROLL UP', 'SCROLL DOWN', 'SELECT', 'HOLD BOTH', 'WINK LEFT', 'WINK RIGHT'):
+            reloaded.emit(gesture)
+        expected_back = ('command', '[') if sys.platform == 'darwin' else ('alt', 'left')
+        self.assertEqual(reloaded.py.hotkey.call_args_list, [
+            (('shift', 'n'),),
+            (('shift', 'p'),),
+            (expected_back,),
+        ])
+        self.assertEqual(reloaded.py.press.call_args_list, [
+            (('right',), {'presses': 5, 'interval': 0.03}),
+            (('left',), {'presses': 3, 'interval': 0.03}),
+            (('k',),),
+            (('f',),),
+            (('m',),),
+        ])
+
+    def test_seek_validation_and_defaults(self):
+        runtime = self.runtime
+        base = runtime.snapshot()['bindings']
+        # Default seconds (10) and default youtube_prev mode ('history')
+        runtime.command('save_bindings', base | {
+            'NEXT': {'kind': 'seek_forward'},
+            'PREV': {'kind': 'youtube_prev'},
+        })
+        saved = runtime.snapshot()['bindings']
+        self.assertEqual(saved['NEXT'], {'kind': 'seek_forward', 'seconds': 10})
+        self.assertEqual(saved['PREV'], {'kind': 'youtube_prev', 'mode': 'history'})
+        for bad_seconds in (0, 3, 7, 125, -10, 10.0, True, '10'):
+            with self.subTest(bad_seconds=bad_seconds):
+                with self.assertRaises(ValueError):
+                    runtime.command('save_bindings', base | {'NEXT': {'kind': 'seek_forward', 'seconds': bad_seconds}})
+        with self.assertRaises(ValueError):
+            runtime.command('save_bindings', base | {'PREV': {'kind': 'youtube_prev', 'mode': 'unknown'}})
+
+    def test_browser_tab_mouse_and_media_bindings_dispatch(self):
+        runtime = self.runtime
+        self.add_calibrated('Lan', self.face)
+        bindings = runtime.snapshot()['bindings'] | {
+            'PREV': {'kind': 'browser_back'},
+            'NEXT': {'kind': 'browser_forward'},
+            'SCROLL UP': {'kind': 'page_up'},
+            'SCROLL DOWN': {'kind': 'page_down'},
+            'SELECT': {'kind': 'right_click'},
+            'HOLD BOTH': {'kind': 'browser_reload'},
+            'WINK LEFT': {'kind': 'tab_prev'},
+            'WINK RIGHT': {'kind': 'tab_next'},
+        }
+        runtime.command('save_bindings', bindings)
+        runtime.py = Mock()
+        runtime.command('real', True)
+        for gesture in ('PREV', 'NEXT', 'SCROLL UP', 'SCROLL DOWN', 'SELECT', 'HOLD BOTH', 'WINK LEFT', 'WINK RIGHT'):
+            runtime.emit(gesture)
+        if sys.platform == 'darwin':
+            expected_hotkeys = [
+                (('command', '['),),
+                (('command', ']'),),
+                (('command', 'r'),),
+                (('ctrl', 'shift', 'tab'),),
+                (('ctrl', 'tab'),),
+            ]
+        else:
+            expected_hotkeys = [
+                (('alt', 'left'),),
+                (('alt', 'right'),),
+                (('ctrl', 'r'),),
+                (('ctrl', 'shift', 'tab'),),
+                (('ctrl', 'tab'),),
+            ]
+        self.assertEqual(runtime.py.hotkey.call_args_list, expected_hotkeys)
+        self.assertEqual(runtime.py.press.call_args_list, [(('pageup',),), (('pagedown',),)])
+        runtime.py.rightClick.assert_called_once_with()
+
+        # Verify tab_close, tab_reopen, app_switch, volume_mute, and media_play_pause
+        more = runtime.snapshot()['bindings'] | {
+            'PREV': {'kind': 'tab_close'},
+            'NEXT': {'kind': 'tab_reopen'},
+            'SCROLL UP': {'kind': 'app_switch'},
+            'SCROLL DOWN': {'kind': 'volume_mute'},
+            'SELECT': {'kind': 'media_play_pause'},
+        }
+        runtime.command('save_bindings', more)
+        runtime.py.reset_mock()
+        with patch('eye_hci.runtime.toggle_mute') as mute_mock, patch('eye_hci.runtime.send_media_play_pause') as media_mock:
+            for gesture in ('PREV', 'NEXT', 'SCROLL UP', 'SCROLL DOWN', 'SELECT'):
+                runtime.emit(gesture)
+            mute_mock.assert_called_once_with(runtime.py)
+            media_mock.assert_called_once_with(runtime.py)
+        if sys.platform == 'darwin':
+            self.assertEqual(runtime.py.hotkey.call_args_list, [
+                (('command', 'w'),),
+                (('command', 'shift', 't'),),
+                (('command', 'tab'),),
+            ])
+        else:
+            self.assertEqual(runtime.py.hotkey.call_args_list, [
+                (('ctrl', 'w'),),
+                (('ctrl', 'shift', 't'),),
+                (('alt', 'tab'),),
+            ])
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS Quartz hotkey flags')
+    def test_macos_hotkey_sets_explicit_modifier_flags(self):
+        import Quartz
+        from eye_hci.runtime import _send_macos_hotkey
+
+        posted = []
+
+        def fake_create(_source, code, is_down):
+            return {'code': code, 'down': is_down, 'flags': 0}
+
+        def fake_set_flags(ev, flags):
+            ev['flags'] = flags
+
+        def fake_post(_tap, ev):
+            posted.append(dict(ev))
+
+        with patch('Quartz.CGEventCreateKeyboardEvent', side_effect=fake_create), \
+             patch('Quartz.CGEventSetFlags', side_effect=fake_set_flags), \
+             patch('Quartz.CGEventPost', side_effect=fake_post), \
+             patch('eye_hci.runtime.time.sleep'):
+            ok = _send_macos_hotkey('shift', 'n')
+        self.assertTrue(ok)
+        # Shift down -> N down (with Shift flag) -> N up (with Shift flag) -> Shift up (flags=0)
+        self.assertEqual(len(posted), 4)
+        self.assertEqual(posted[0], {'code': 0x38, 'down': True, 'flags': Quartz.kCGEventFlagMaskShift})
+        self.assertEqual(posted[1], {'code': 0x2d, 'down': True, 'flags': Quartz.kCGEventFlagMaskShift})
+        self.assertEqual(posted[2], {'code': 0x2d, 'down': False, 'flags': Quartz.kCGEventFlagMaskShift})
+        self.assertEqual(posted[3], {'code': 0x38, 'down': False, 'flags': 0})
+
+    def test_classify_context_distinguishes_youtube_browser_reading_default_and_self(self):
+        from eye_hci.context import classify_context
+
+        # YouTube inside browsers & PWAs
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Lo-fi Beats - YouTube - Google Chrome'), 'youtube')
+        self.assertEqual(classify_context('Safari', 'com.apple.Safari', 'Video', 'https://www.youtube.com/watch?v=abc'), 'youtube')
+        self.assertEqual(classify_context('Firefox', 'org.mozilla.firefox', '(2) Shorts - YouTube — Mozilla Firefox'), 'youtube')
+        self.assertEqual(classify_context('YouTube', 'com.google.Chrome.app.agimnkijcaahngcdmfeangaknmldooml', 'YouTube'), 'youtube')
+        # Generic web browsing
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Wikipedia - Google Chrome'), 'browser')
+        self.assertEqual(classify_context('Arc', 'company.thebrowser.Browser', 'GitHub'), 'browser')
+        self.assertEqual(classify_context('Cốc Cốc', 'com.coccoc.Coccoc', 'VnExpress'), 'browser')
+        # Reading apps & PDFs/Docs in browser
+        self.assertEqual(classify_context('Preview', 'com.apple.Preview', 'Bao_Cao.pdf'), 'reading')
+        self.assertEqual(classify_context('Microsoft Word', 'com.microsoft.Word', 'Report.docx'), 'reading')
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Slides.pdf - Google Chrome'), 'reading')
+        self.assertEqual(classify_context('Google Chrome', 'com.google.Chrome', 'Notes - Google Docs'), 'reading')
+        # Non-browser apps (even if title mentions youtube!) fall back to default
+        self.assertEqual(classify_context('Code', 'com.microsoft.VSCode', 'youtube_test.py — eye-hci'), 'default')
+        self.assertEqual(classify_context('Finder', 'com.apple.finder', 'Documents'), 'default')
+        # Iris Studio itself returns None so previous context is preserved
+        self.assertIsNone(classify_context('Iris Studio', 'local.eye-hci.iris-studio', 'Iris Studio · Eye HCI'))
+        self.assertIsNone(classify_context('Google Chrome', 'com.google.Chrome', 'Eye HCI · Iris Studio - Google Chrome'))
+
+    def test_save_all_presets_once_and_auto_switch_by_context(self):
+        from eye_hci.context import ActiveContext
+
+        runtime = self.runtime
+        self.add_calibrated('Lan', self.face)
+        presets = runtime.snapshot()['presets']
+        presets['youtube']['NEXT'] = {'kind': 'seek_forward', 'seconds': 15}
+        presets['youtube']['SCROLL UP'] = {'kind': 'volume_up', 'percent': 5}
+        presets['browser']['NEXT'] = {'kind': 'browser_forward'}
+        presets['browser']['SCROLL UP'] = {'kind': 'scroll_up', 'amount': 7}
+        presets['reading']['NEXT'] = {'kind': 'page_down'}
+        presets['default']['NEXT'] = {'kind': 'keys', 'keys': ['right']}
+        if sys.platform == 'darwin':
+            presets['default']['HOLD BOTH'] = {'kind': 'screen_lock', 'hold_seconds': 5}
+            presets['youtube']['HOLD BOTH'] = {'kind': 'video_fullscreen'}
+
+        runtime.command('save_configuration', {
+            'presets': presets,
+            'active_preset': 'default',
+            'auto_preset': True,
+            'tuning': {'sensitivity': 110, 'dwell_ms': 350},
+        })
+
+        reloaded = Runtime()
+        reloaded.py = Mock()
+        reloaded.command('real', True)
+        self.assertTrue(reloaded.preferences.effective_auto_preset)
+        self.assertEqual(reloaded.preferences.effective_presets['youtube']['NEXT'], {'kind': 'seek_forward', 'seconds': 15})
+        self.assertEqual(reloaded.preferences.effective_presets['browser']['SCROLL UP'], {'kind': 'scroll_up', 'amount': 7})
+
+        # 1) Regular browser tab -> uses customized 'browser' preset
+        with patch('eye_hci.runtime.detect_context', return_value=ActiveContext('browser', 'Google Chrome', 'Google')):
+            reloaded.last_context_check = 0.0
+            snap = reloaded.snapshot()
+            self.assertEqual(snap['effective_preset'], 'browser')
+            reloaded.emit('NEXT')
+            reloaded.emit('SCROLL UP')
+        expected_fwd = ('command', ']') if sys.platform == 'darwin' else ('alt', 'right')
+        reloaded.py.hotkey.assert_called_once_with(*expected_fwd)
+        reloaded.py.scroll.assert_called_once_with(7)
+        self.assertEqual(reloaded.preferences.events[0]['preset'], 'browser')
+
+        # 2) Switch to YouTube tab -> automatically switches to customized 'youtube' preset
+        reloaded.py.reset_mock()
+        with patch('eye_hci.runtime.detect_context', return_value=ActiveContext('youtube', 'Google Chrome', 'Song - YouTube')):
+            reloaded.last_context_check = 0.0
+            snap = reloaded.snapshot()
+            self.assertEqual(snap['effective_preset'], 'youtube')
+            if sys.platform == 'darwin':
+                self.assertEqual(reloaded.controller.screen_lock_holds, {})
+            with patch('eye_hci.runtime.adjust_volume') as adj:
+                reloaded.emit('NEXT')
+                reloaded.emit('SCROLL UP')
+                adj.assert_called_once_with(5, reloaded.py)
+        reloaded.py.press.assert_called_once_with('right', presses=3, interval=0.03)
+        self.assertEqual(reloaded.preferences.events[0]['preset'], 'youtube')
+
+        # 3) Briefly focusing Iris Studio (preset=None) preserves the last 'youtube' context
+        reloaded.py.reset_mock()
+        with patch('eye_hci.runtime.detect_context', return_value=ActiveContext(None, 'Iris Studio', 'Iris Studio')):
+            reloaded.last_context_check = 0.0
+            self.assertEqual(reloaded.snapshot()['effective_preset'], 'youtube')
+
+        # 4) Switching to Finder (default) restores default preset & its screen_lock_holds
+        with patch('eye_hci.runtime.detect_context', return_value=ActiveContext('default', 'Finder', 'Desktop')):
+            reloaded.last_context_check = 0.0
+            self.assertEqual(reloaded.snapshot()['effective_preset'], 'default')
+            if sys.platform == 'darwin':
+                self.assertEqual(reloaded.controller.screen_lock_holds, {'HOLD BOTH': 5})
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS live window detection')
+    def test_macos_detect_skips_floating_iris_studio_and_reads_chrome_youtube(self):
+        from eye_hci import context as ctx_mod
+
+        fake_ax = Mock()
+        fake_ax.is_trusted.return_value = True
+        # Simulate Iris Studio temporarily focused while Chrome YouTube sits at layer 0 behind it
+        fake_ax.focused_pid.return_value = 9999
+        fake_ax.window_info.return_value = ('PUBG Mobile - YouTube - Google Chrome', '')
+
+        def fake_identity(pid, fallback=''):
+            if pid == 9999:
+                return ('Iris Studio', 'local.eye-hci.iris-studio')
+            return ('Google Chrome', 'com.google.Chrome')
+
+        with patch.object(ctx_mod, '_get_mac_ax', return_value=fake_ax), \
+             patch.object(ctx_mod, '_pid_app_identity', side_effect=fake_identity), \
+             patch.object(ctx_mod, '_cg_front_app', return_value=(667, 'Google Chrome', 'com.google.Chrome', '')):
+            detected = ctx_mod._detect_macos()
+        self.assertEqual(detected.preset, 'youtube')
+        self.assertEqual(detected.app, 'Google Chrome')
+        self.assertTrue(detected.ax_trusted)
+        fake_ax.window_info.assert_called_once_with(667)

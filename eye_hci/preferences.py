@@ -1,4 +1,5 @@
 """Local profiles, gesture bindings, and recent activity."""
+from copy import deepcopy
 from dataclasses import asdict, dataclass
 from datetime import datetime
 import json
@@ -21,17 +22,72 @@ CLOSED_FACE_POINTS = {1, 4, 6, 10, 234, 454}
 CLOSED_FACE_PAIRS = tuple(index for index, pair in enumerate(FACE_PAIRS)
                           if set(pair) <= CLOSED_FACE_POINTS)
 CHEEK_SPAN = FACE_PAIRS.index((234, 454))
-DEFAULT_BINDINGS = {
-    'PREV': {'kind': 'keys', 'keys': ['left']},
-    'NEXT': {'kind': 'keys', 'keys': ['right']},
-    'SCROLL UP': {'kind': 'scroll_up', 'amount': 3},
-    'SCROLL DOWN': {'kind': 'scroll_down', 'amount': 3},
-    'SELECT': {'kind': 'click'},
-    'HOLD BOTH': {'kind': 'off'},
-    'WINK LEFT': {'kind': 'off'},
-    'WINK RIGHT': {'kind': 'off'},
+PRESET_IDS = ('default', 'youtube', 'browser', 'reading')
+DEFAULT_PRESETS = {
+    'default': {
+        'PREV': {'kind': 'keys', 'keys': ['left']},
+        'NEXT': {'kind': 'keys', 'keys': ['right']},
+        'SCROLL UP': {'kind': 'scroll_up', 'amount': 3},
+        'SCROLL DOWN': {'kind': 'scroll_down', 'amount': 3},
+        'SELECT': {'kind': 'click'},
+        'HOLD BOTH': {'kind': 'off'},
+        'WINK LEFT': {'kind': 'off'},
+        'WINK RIGHT': {'kind': 'off'},
+    },
+    'youtube': {
+        'PREV': {'kind': 'seek_backward', 'seconds': 10},
+        'NEXT': {'kind': 'seek_forward', 'seconds': 10},
+        'SCROLL UP': {'kind': 'volume_up', 'percent': 10},
+        'SCROLL DOWN': {'kind': 'volume_down', 'percent': 10},
+        'SELECT': {'kind': 'video_play_pause'},
+        'HOLD BOTH': {'kind': 'video_fullscreen'},
+        'WINK LEFT': {'kind': 'youtube_prev', 'mode': 'history'},
+        'WINK RIGHT': {'kind': 'youtube_next'},
+    },
+    'browser': {
+        'PREV': {'kind': 'browser_back'},
+        'NEXT': {'kind': 'browser_forward'},
+        'SCROLL UP': {'kind': 'scroll_up', 'amount': 4},
+        'SCROLL DOWN': {'kind': 'scroll_down', 'amount': 4},
+        'SELECT': {'kind': 'click'},
+        'HOLD BOTH': {'kind': 'browser_reload'},
+        'WINK LEFT': {'kind': 'tab_prev'},
+        'WINK RIGHT': {'kind': 'tab_next'},
+    },
+    'reading': {
+        'PREV': {'kind': 'page_up'},
+        'NEXT': {'kind': 'page_down'},
+        'SCROLL UP': {'kind': 'scroll_up', 'amount': 3},
+        'SCROLL DOWN': {'kind': 'scroll_down', 'amount': 3},
+        'SELECT': {'kind': 'click'},
+        'HOLD BOTH': {'kind': 'off'},
+        'WINK LEFT': {'kind': 'browser_back'},
+        'WINK RIGHT': {'kind': 'browser_forward'},
+    },
 }
+DEFAULT_BINDINGS = DEFAULT_PRESETS['default']
 DEFAULT_TUNING = {'sensitivity': 100, 'dwell_ms': 400}
+SEEK_MIN_SECONDS = 5
+SEEK_MAX_SECONDS = 120
+SEEK_STEP_SECONDS = 5
+SEEK_DEFAULT_SECONDS = 10
+VOLUME_MIN_STEP = 1
+VOLUME_MAX_STEP = 50
+VOLUME_DEFAULT_STEP = 10
+YOUTUBE_PREV_MODES = ('history', 'playlist')
+YOUTUBE_PREV_DEFAULT = 'history'
+SIMPLE_KINDS = frozenset({
+    'click', 'double_click', 'right_click',
+    'volume_mute',
+    'media_play_pause',
+    'youtube_next',
+    'video_play_pause', 'video_fullscreen', 'video_mute',
+    'browser_back', 'browser_forward', 'browser_reload',
+    'tab_next', 'tab_prev', 'tab_close', 'tab_reopen',
+    'page_up', 'page_down',
+    'app_switch',
+    'off',
+})
 KEYS = set(string.ascii_lowercase + string.digits) | {
     'alt', 'ctrl', 'shift', 'command', 'win', 'option', 'enter', 'esc', 'tab', 'space',
     'backspace', 'delete', 'insert', 'home', 'end', 'pageup', 'pagedown',
@@ -103,6 +159,26 @@ def validate_bindings(value):
             if type(amount) is not int or not 1 <= amount <= 30:
                 raise ValueError('Mức cuộn phải là số nguyên từ 1 đến 30.')
             result[gesture] = {'kind': kind, 'amount': amount}
+        elif kind in ('seek_forward', 'seek_backward'):
+            seconds = binding.get('seconds', SEEK_DEFAULT_SECONDS)
+            if (type(seconds) is not int or not SEEK_MIN_SECONDS <= seconds <= SEEK_MAX_SECONDS
+                    or seconds % SEEK_STEP_SECONDS != 0):
+                raise ValueError(
+                    f'Số giây tua phải là bội số của {SEEK_STEP_SECONDS}, từ {SEEK_MIN_SECONDS} đến {SEEK_MAX_SECONDS} giây.'
+                )
+            result[gesture] = {'kind': kind, 'seconds': seconds}
+        elif kind in ('volume_up', 'volume_down'):
+            percent = binding.get('percent', VOLUME_DEFAULT_STEP)
+            if type(percent) is not int or not VOLUME_MIN_STEP <= percent <= VOLUME_MAX_STEP:
+                raise ValueError(
+                    f'Mức thay đổi âm lượng phải là số nguyên từ {VOLUME_MIN_STEP} đến {VOLUME_MAX_STEP}%.'
+                )
+            result[gesture] = {'kind': kind, 'percent': percent}
+        elif kind == 'youtube_prev':
+            mode = binding.get('mode', YOUTUBE_PREV_DEFAULT)
+            if mode not in YOUTUBE_PREV_MODES:
+                raise ValueError('Chế độ quay lại video trước không hợp lệ.')
+            result[gesture] = {'kind': kind, 'mode': mode}
         elif kind == 'screen_lock':
             if gesture not in SCREEN_LOCK_GESTURES or sys.platform != 'darwin':
                 raise ValueError('Khóa màn hình macOS chỉ dùng được với một hướng liếc hoặc nhắm giữ hai mắt.')
@@ -110,7 +186,7 @@ def validate_bindings(value):
             if type(hold_seconds) is not int or hold_seconds not in SCREEN_LOCK_TIMES:
                 raise ValueError('Chọn thời gian khóa màn hình là 1, 3 hoặc 5 giây.')
             result[gesture] = {'kind': kind, 'hold_seconds': hold_seconds}
-        elif kind in ('click', 'double_click', 'volume_up', 'volume_down', 'off'):
+        elif kind in SIMPLE_KINDS:
             result[gesture] = {'kind': kind}
         else:
             raise ValueError('Thao tác không hợp lệ.')
@@ -129,6 +205,25 @@ def validate_tuning(value):
     return {'sensitivity': sensitivity, 'dwell_ms': dwell_ms}
 
 
+def default_presets_copy(fallback_default=None):
+    presets = deepcopy(DEFAULT_PRESETS)
+    if fallback_default is not None:
+        presets['default'] = deepcopy(fallback_default)
+    return presets
+
+
+def validate_preset_id(value):
+    if not isinstance(value, str) or value not in PRESET_IDS:
+        raise ValueError('Mẫu cấu hình không hợp lệ.')
+    return value
+
+
+def validate_presets(value):
+    if not isinstance(value, dict) or set(value.keys()) != set(PRESET_IDS):
+        raise ValueError('Cần cấu hình đầy đủ tất cả các mẫu.')
+    return {preset_id: validate_bindings(value[preset_id]) for preset_id in PRESET_IDS}
+
+
 def _normalize_bindings(saved_bindings):
     if not isinstance(saved_bindings, dict):
         raise ValueError('Cấu hình thao tác không hợp lệ.')
@@ -140,6 +235,19 @@ def _normalize_bindings(saved_bindings):
     return validate_bindings({**DEFAULT_BINDINGS, **migrated})
 
 
+def _normalize_presets(saved_presets, fallback_default=None):
+    base = default_presets_copy(fallback_default)
+    if saved_presets is None:
+        return base
+    if not isinstance(saved_presets, dict):
+        raise ValueError('Danh sách mẫu cấu hình không hợp lệ.')
+    return {
+        preset_id: (_normalize_bindings(saved_presets[preset_id])
+                    if preset_id in saved_presets else base[preset_id])
+        for preset_id in PRESET_IDS
+    }
+
+
 @dataclass(frozen=True)
 class SavedProfile:
     name: str
@@ -148,6 +256,9 @@ class SavedProfile:
     face_embedding: tuple | None = None
     bindings: dict | None = None
     tuning: dict | None = None
+    presets: dict | None = None
+    active_preset: str = 'default'
+    auto_preset: bool = False
 
 
 class Preferences:
@@ -155,8 +266,11 @@ class Preferences:
         self.path = legacy_path.with_name('settings.json')
         self.profiles = {}
         self.active = None
-        self.bindings = DEFAULT_BINDINGS
-        self.tuning = DEFAULT_TUNING
+        self.bindings = deepcopy(DEFAULT_BINDINGS)
+        self.presets = default_presets_copy()
+        self.active_preset = 'default'
+        self.auto_preset = False
+        self.tuning = dict(DEFAULT_TUNING)
         self.events = []
         self.warning = ''
         try:
@@ -176,6 +290,11 @@ class Preferences:
         if not isinstance(records, dict) or len(records) > MAX_PROFILES:
             raise ValueError('Danh sách hồ sơ không hợp lệ.')
         bindings = _normalize_bindings(data['bindings'])
+        active_preset = validate_preset_id(data.get('active_preset', 'default'))
+        auto_preset = bool(data.get('auto_preset', False))
+        presets = _normalize_presets(data.get('presets'), fallback_default=bindings)
+        if data.get('presets') is not None:
+            bindings = deepcopy(presets[active_preset])
         tuning = validate_tuning(data.get('tuning', DEFAULT_TUNING))
         profiles = {}
         for identifier, record in records.items():
@@ -192,14 +311,29 @@ class Preferences:
                 loaded_emb = tuple(face_embedding)
             else:
                 loaded_emb = None
-            p_bindings = _normalize_bindings(record['bindings']) if record.get('bindings') is not None else dict(bindings)
+            p_bindings = _normalize_bindings(record['bindings']) if record.get('bindings') is not None else deepcopy(bindings)
+            p_active_preset = validate_preset_id(record.get('active_preset', active_preset if record.get('presets') is None else 'default'))
+            if record.get('presets') is not None:
+                p_presets = _normalize_presets(record['presets'], fallback_default=p_bindings)
+                p_bindings = deepcopy(p_presets[p_active_preset])
+                p_auto_preset = bool(record.get('auto_preset', False))
+            elif record.get('bindings') is not None:
+                p_presets = default_presets_copy(p_bindings)
+                p_active_preset = 'default'
+                p_auto_preset = bool(record.get('auto_preset', False))
+            else:
+                p_presets = deepcopy(presets)
+                p_auto_preset = bool(record.get('auto_preset', auto_preset))
             p_tuning = validate_tuning(record['tuning']) if record.get('tuning') is not None else dict(tuning)
             profiles[identifier] = SavedProfile(profile_name(record['name']),
                 Profile(**threshold).validate() if threshold is not None else None,
                 tuple(face) if face is not None else None,
                 loaded_emb,
                 p_bindings,
-                p_tuning)
+                p_tuning,
+                p_presets,
+                p_active_preset,
+                p_auto_preset)
         active = data['active']
         if (profiles and (not isinstance(active, str) or active not in profiles)
                 or not profiles and active is not None):
@@ -208,12 +342,13 @@ class Preferences:
         if not isinstance(events, list):
             raise ValueError('Lịch sử không hợp lệ.')
         self.profiles, self.active, self.bindings = profiles, active, bindings
+        self.presets, self.active_preset, self.auto_preset = presets, active_preset, auto_preset
         self.tuning = tuning
         self.events = [event for event in events[:MAX_EVENTS] if isinstance(event, dict)]
 
     def save(self, **changes):
         fields = {key: changes.get(key, getattr(self, key))
-                  for key in ('profiles', 'active', 'bindings', 'tuning', 'events')}
+                  for key in ('profiles', 'active', 'bindings', 'presets', 'active_preset', 'auto_preset', 'tuning', 'events')}
         data = dict(fields, version=1, profiles={key: asdict(value) for key, value in fields['profiles'].items()})
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = None
@@ -233,11 +368,31 @@ class Preferences:
         return self.profiles.get(self.active)
 
     @property
-    def effective_bindings(self):
+    def effective_presets(self):
         cur = self.current
+        if cur is not None and cur.presets is not None:
+            return cur.presets
         if cur is not None and cur.bindings is not None:
-            return cur.bindings
-        return self.bindings
+            return default_presets_copy(cur.bindings)
+        return self.presets
+
+    @property
+    def effective_active_preset(self):
+        cur = self.current
+        if cur is not None:
+            return cur.active_preset
+        return self.active_preset
+
+    @property
+    def effective_auto_preset(self):
+        cur = self.current
+        if cur is not None:
+            return cur.auto_preset
+        return self.auto_preset
+
+    @property
+    def effective_bindings(self):
+        return self.effective_presets[self.effective_active_preset]
 
     @property
     def effective_tuning(self):
@@ -246,7 +401,9 @@ class Preferences:
             return cur.tuning
         return self.tuning
 
-    def log(self, gesture, binding, real):
+    def log(self, gesture, binding, real, preset=None):
         entry = dict(command=gesture, binding=binding, real=real,
                      profile=self.current.name, time=datetime.now().astimezone().isoformat(timespec='seconds'))
+        if preset:
+            entry['preset'] = preset
         self.save(events=[entry, *self.events[:MAX_EVENTS - 1]])

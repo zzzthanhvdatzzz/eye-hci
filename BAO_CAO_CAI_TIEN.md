@@ -169,3 +169,21 @@ Bổ sung các cải tiến kỹ thuật tiếp nối bản đa hồ sơ (3 hồ
 - **Giảm tải CPU/GPU khi thu gọn hoặc ẩn tab:** Backend chỉ resize và mã hóa JPEG tối đa ~12 FPS khi có yêu cầu `/api/frame` trong 2 giây gần nhất; frontend dừng poll `/api/frame` khi cửa sổ thu gọn (`.compact`) hoặc tab bị ẩn, đồng thời dừng vẽ WebGL khi tab bị ẩn. Nới giới hạn payload `POST /api/control` lên 16 KB.
 
 Đã bổ sung kiểm thử cho hysteresis, bù trừ roll theo trục hai khóe mắt ngoài, tách dispatch ngoài lock, cập nhật timestamp khung hình và kết hợp blendshapes–EAR. Tổng số kiểm thử tự động đạt **53/53 ca**.
+
+## 13. Mở rộng 29 thao tác tương tác, lưu 4 mẫu cấu hình và tự động chuyển mẫu theo ngữ cảnh
+
+Ngày: 16/12/2026
+
+Tiếp nối đợt nâng cấp tách riêng hộp thoại Hồ sơ kèm Face ID đa góc 5 hướng bằng OpenCV SFace (`eye_hci/face_id.py`, 128 chiều) và ghi phím tắt nối tiếp từng nút, hệ thống bổ sung bốn nhóm cải tiến lớn cho phần cấu hình tương tác:
+
+- **Mở rộng lên 29 kiểu thao tác chia thành 5 nhóm:**
+  - *Video & YouTube (7 kiểu):* chuyển video tiếp theo (`Shift+N`), quay lại video đã xem trước đó với hai chế độ chọn trực tiếp (`Video vừa xem` qua `Cmd+[` / `Alt+←` dùng được cả ngoài playlist, hoặc `Trong playlist` qua `Shift+P`), tua tới và tua lùi điều chỉnh từ 5 đến 120 giây theo bước 5 giây (`→` / `←`), phát/tạm dừng (`K`), toàn màn hình (`F`), tắt/bật tiếng video (`M`).
+  - *Trình duyệt & Trang web (7 kiểu):* quay lại trang trước (`Cmd+[` / `Alt+←`), đi tới trang sau (`Cmd+]` / `Alt+→`), chuyển tab trước/sau (`Ctrl+Shift+Tab` / `Ctrl+Tab`), tải lại trang (`Cmd/Ctrl+R`), đóng tab (`Cmd/Ctrl+W`), mở lại tab vừa đóng (`Cmd/Ctrl+Shift+T`).
+  - *Cuộn & Chuột (7 kiểu):* cuộn lên/xuống (1–30 nấc), `Page Up`, `Page Down`, bấm chuột trái, bấm đúp chuột, bấm chuột phải.
+  - *Âm thanh & Hệ thống (6 kiểu):* tăng/giảm âm lượng tùy chỉnh từ **1% đến 50%** (mặc định 10%, có nút chỉnh nhanh bước 5% và ô nhập trực tiếp), tắt/bật tiếng hệ thống (`osascript` trên macOS / `volumemute` trên Windows, Linux), phát/tạm dừng media hệ thống (`NX_KEYTYPE_PLAY` trên macOS / `playpause` trên nền tảng khác), chuyển ứng dụng (`Cmd/Alt+Tab`), khóa màn hình macOS (1, 3 hoặc 5 giây).
+  - *Phím tắt & Khác (2 kiểu):* phím tắt tùy chỉnh tối đa 4 phím, tắt cử chỉ.
+- **Tối ưu gửi tổ hợp phím trên macOS:** hàm `send_hotkey()` trong `eye_hci/runtime.py` gửi tổ hợp phím qua `Quartz.CGEventCreateKeyboardEvent` kèm `CGEventSetFlags` tường minh cho các phím bổ trợ (`Shift`, `Command`, `Control`, `Option`) nhằm tránh rơi phím bổ trợ khi điều khiển trình duyệt.
+- **Lưu một lần cho cả 4 mẫu cấu hình:** mỗi hồ sơ trong `profiles/settings.json` lưu đồng thời 4 mẫu độc lập (`Mặc định`, `Xem YouTube`, `Lướt web`, `Đọc tài liệu`), tương thích ngược với cấu hình cũ. Hộp thoại Cấu hình hiển thị 4 tab chỉnh sửa song song, giữ mọi thay đổi trên từng tab trong bộ nhớ tạm và lưu toàn bộ trong một lần nhấn **Lưu tất cả cấu hình** (kèm nút **Đặt lại mẫu này** cho từng tab).
+- **Tự động chuyển mẫu theo ứng dụng và tab đang mở (`eye_hci/context.py`):** khi bật công tắc **Tự động chuyển mẫu theo ứng dụng & trang web**, backend tự phân loại ngữ cảnh đang hoạt động về `youtube`, `reading`, `browser` hoặc `default`, đồng bộ lại `screen_lock_holds`, cập nhật nhãn mẫu trực tiếp trên bảng điều khiển lẫn cửa sổ thu gọn 420×570 px và ghi tên mẫu vào nhật ký lệnh. Trên macOS, mô-đun truy vấn WindowServer trực tiếp qua `AXUIElementCreateSystemWide` (`AXFocusedApplication`) kết hợp `CGWindowListCopyWindowInfo` lớp 0 (tránh cache cũ của `NSWorkspace.frontmostApplication()` khi tiến trình Python không chạy `NSRunLoop`), bỏ qua chính cửa sổ nổi Iris Studio để lấy ứng dụng phía sau và đọc tiêu đề/URL theo chuỗi `AXFocusedWindow` → `AXMainWindow` → `AXWindows[0]` và `AXURL`. Nếu thiếu quyền Accessibility, giao diện hiển thị nhắc nhở trực tiếp. Trên Windows dùng `GetForegroundWindow`, `GetWindowTextW` và `QueryFullProcessImageNameW`.
+
+Đã bổ sung kiểm thử cho toàn bộ thao tác mới, kiểm tra hợp lệ tham số tua giây và phần trăm âm lượng, kiểm thử gắn cờ `CGEventSetFlags`, phân loại ngữ cảnh, lưu cùng lúc 4 mẫu và tự động chuyển mẫu (bao gồm trường hợp cửa sổ nổi Iris Studio nằm trên Chrome YouTube). Chạy `.venv/bin/python -m unittest discover -s tests -v`: **66/66 ca đạt** trong 4,66 giây; tổng quy mô mã nguồn đạt **6.148 dòng** (gồm 451 dòng `eye_hci/context.py` và 1.153 dòng kiểm thử).

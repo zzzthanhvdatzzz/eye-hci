@@ -1,6 +1,6 @@
 # Eye HCI · Iris Studio
 
-**Điều khiển máy tính bằng ánh mắt qua webcam RGB phổ thông.** Gán phím tắt, cuộn trang, bấm chuột, tăng/giảm âm lượng (±10%) hoặc khóa màn hình cho 8 cử chỉ mắt — tách riêng **Hồ sơ (Face ID 5 hướng SFace)** và **Cấu hình theo từng người dùng**.
+**Điều khiển máy tính bằng ánh mắt qua webcam RGB phổ thông.** Hỗ trợ 29 thao tác chia làm 5 nhóm (YouTube, trình duyệt, cuộn/chuột, âm lượng tùy chỉnh 1–50%, media và khóa màn hình) cho 8 cử chỉ mắt, tách riêng **Hồ sơ (Face ID 5 hướng SFace)**, lưu đồng thời 4 mẫu cấu hình theo từng người dùng và tự động chuyển mẫu theo ứng dụng hoặc tab đang mở.
 
 > **Trải nghiệm ngay không cần cài đặt:** [**Mở Eye HCI · Iris Studio Web Demo →**](https://zzzthanhvdatzzz.github.io/eye-hci/)  
 > *(Chạy MediaPipe FaceLandmarker + đôi mắt 3D WebGL trực tiếp trên trình duyệt, hình ảnh camera xử lý 100% cục bộ trên máy bạn. Để điều khiển phím tắt, chuột và âm lượng toàn hệ điều hành, tải bản Desktop bên dưới.)*
@@ -48,8 +48,9 @@ Sau khi cài đặt, trên macOS bạn cũng có thể nhấp đúp [Iris Studio
 - Iris Studio tự tải ngưỡng của hồ sơ được chọn gần nhất khi khởi động. Bật camera, nhìn thẳng và nhấn **Tiếp tục** để nhận lệnh. Hồ sơ cũ từ `profiles/default.json` cần hiệu chuẩn lại một lần để bổ sung dữ liệu đối chiếu khuôn mặt cho chế độ điều khiển thật.
 - Để đổi người, mở **Cấu hình**, chọn hồ sơ rồi bấm **Sử dụng**. Bạn có thể thêm tối đa **3 hồ sơ** hoặc nhấn **Hiệu chuẩn** để đo lại hồ sơ hiện tại. Hồ sơ mới tự bắt đầu hiệu chuẩn khi camera sẵn sàng.
 - Khi camera phát hiện ít nhất hai người, ứng dụng cảnh báo, bỏ mẫu của bước đang hiệu chuẩn và chặn lệnh. Khi chạy với hồ sơ đã hiệu chuẩn, ứng dụng so sánh hình học khuôn mặt với hồ sơ đang dùng trước khi chấp nhận cử chỉ. Phép so sánh này có thể nhầm với người có khuôn mặt tương tự hoặc từ chối khi góc đầu thay đổi nhiều.
-- Trong **Cấu hình**, bạn có thể chọn phím đơn, tổ hợp phím, cuộn lên/xuống, bấm chuột, bấm đúp hoặc tắt từng cử chỉ. Nhấn **Lưu cấu hình**, bật **Điều khiển thật**, nhấn **Tiếp tục** rồi chuyển sang cửa sổ ứng dụng bạn muốn điều khiển. Các thao tác này dùng chung cho mọi hồ sơ.
-- Chọn từng phím bằng **Thêm phím** để tạo tổ hợp mà không bấm tổ hợp trên bàn phím. Có thể gán riêng nháy mắt trái, nháy mắt phải, nháy hai mắt và nhắm giữ hai mắt. Nháy một mắt và nhắm giữ hai mắt mặc định tắt. Bạn có thể gán **Khóa màn hình** cho một hướng liếc hoặc nhắm giữ hai mắt. Mỗi cử chỉ có thể chọn giữ 1, 3 hoặc 5 giây, mặc định 3 giây. Giữ đủ thời gian liên tục trong chế độ điều khiển thật sẽ khóa màn hình macOS. Mỗi lần ngắt cử chỉ, bộ đếm bắt đầu lại. Iris Studio tạm dừng điều khiển sau khi gửi lệnh.
+- Trong **Cấu hình**, mỗi hồ sơ lưu đồng thời 4 mẫu cử chỉ độc lập (**Mặc định**, **Xem YouTube**, **Lướt web**, **Đọc tài liệu**) với 29 thao tác chia thành 5 nhóm: điều khiển YouTube (video tiếp theo `Shift+N`, quay lại video trước đó, tua tới/lùi chỉnh 5–120 giây, phát/tạm dừng `K`, toàn màn hình `F`, tắt/bật tiếng video `M`), điều hướng trình duyệt (quay lại/đi tới trang, chuyển tab, tải lại, đóng và mở lại tab), cuộn/chuột (`Page Up`/`Page Down`, bấm chuột trái/đúp/phải), âm thanh & hệ thống (tăng/giảm âm lượng tùy chỉnh 1–50%, tắt tiếng, phát/tạm dừng media, chuyển ứng dụng, khóa màn hình macOS) và phím tắt tùy chỉnh tối đa 4 phím. Chuyển qua lại 4 tab để chỉnh từng mẫu rồi nhấn **Lưu tất cả cấu hình** một lần.
+- Bật công tắc **Tự động chuyển mẫu theo ứng dụng & trang web** để hệ thống tự đổi giữa mẫu **Xem YouTube**, **Lướt web**, **Đọc tài liệu** và **Mặc định** theo cửa sổ hoặc tab trình duyệt đang mở. Trên macOS, quyền **Accessibility** dùng cho cả phát lệnh thật và đọc tiêu đề tab YouTube.
+- Với **Phím tắt tùy chỉnh**, nhấp vào ô phím rồi nhấn và nhả lần lượt từng nút (tối đa 4 phím). Có thể gán riêng nháy mắt trái, nháy mắt phải, nháy hai mắt và nhắm giữ hai mắt. Có thể gán **Khóa màn hình** cho một hướng liếc hoặc nhắm giữ hai mắt với thời gian giữ 1, 3 hoặc 5 giây (mặc định 3 giây); Iris Studio tự tạm dừng sau khi gửi lệnh khóa màn hình.
 - Khi hiệu chuẩn bước cuối, nhắm cả hai mắt và giữ đến tiếng báo. Bước này thu mẫu khi cả hai mắt giảm độ mở so với bước trước.
 - Nếu liếc nhẹ khó nhận, thử tăng **Độ nhạy** từ 100% lên 120%. Nếu cần nhận nhanh hơn, giảm **Giữ hướng** từ 400 ms xuống 300 ms rồi kiểm tra bằng mô phỏng. Để liếc xuống chuyển về video kế tiếp, gán cử chỉ đó cho phím mũi tên xuống hoặc cuộn xuống.
 - **Lịch sử điều khiển** lưu tối đa 100 thao tác gần nhất, kèm hồ sơ, thời gian và chế độ thật hoặc mô phỏng. Hồ sơ, cấu hình, đặc trưng hình học và lịch sử được lưu trên máy trong `profiles/settings.json`.
@@ -99,7 +100,7 @@ Webcam → MediaPipe nhận diện các điểm trên khuôn mặt → hiệu ch
 
 | Thành phần | Vai trò |
 | --- | --- |
-| [eye_hci/](eye_hci/) | Đọc camera, hiệu chuẩn, nhận diện cử chỉ và gửi lệnh |
+| [eye_hci/](eye_hci/) | Đọc camera, hiệu chuẩn, nhận diện cử chỉ, Face ID SFace, nhận diện ngữ cảnh ứng dụng/tab và gửi lệnh |
 | [step6_hci.py](step6_hci.py) | Khởi chạy máy chủ cục bộ và giao diện |
 | [web/](web/) | Bảng điều khiển và đôi mắt 3D bằng WebGL |
 | [native/](native/) | Cửa sổ desktop và hiệu ứng kính trên macOS |
